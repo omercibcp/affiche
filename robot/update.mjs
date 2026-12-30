@@ -20,16 +20,25 @@ await fs.cp(app, dist, { recursive: true, filter: f => !/\.(bat|md)$/.test(f) })
 if (!key) { say('::warning::No TMDB_KEY yet, so the site shows the saved selection with drawn covers. Add the key under Settings, Secrets and variables, Actions.'); process.exit(0); }
 
 // live.js is the same code that runs in the browser; it only needs a pretend window.
-const kept = new Map(), win = { fetch: (...a) => fetch(...a), localStorage: undefined };
+const memo = async (name, d) => { try { return JSON.parse(await fs.readFile(path.join(root, '.cache', name), 'utf8')); } catch { return d; } };
+const remember = async (name, v) => { await fs.mkdir(path.join(root, '.cache'), { recursive: true }); await fs.writeFile(path.join(root, '.cache', name), JSON.stringify(v)); };
+const IDS = 'affiche.live.ids', kept = new Map([[IDS, JSON.stringify(await memo('ids.json', {}))]]); // a title keeps its id from day to day
+const win = { fetch: (...a) => fetch(...a), localStorage: { get length() { return kept.size; }, key: i => [...kept.keys()][i] ?? null, getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, String(v)); }, removeItem: k => { kept.delete(k); } } };
 new Function('window', await fs.readFile(path.join(app, 'live.js'), 'utf8'))(win);
 const Live = win.Live;
+const tidyText = s => (s || '').replace(/(\d)[\u2013\u2014](\d)/g, '$1-$2').replace(/\s*[\u2013\u2014]\s*/g, ', '); // no long dashes
+const calm = s => s.length > 12 && /\s/.test(s) && s === s.toUpperCase() && /[A-Z]{4}/.test(s) ? s.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/ (Of|The|And|In|To|A|An|On|For|At|By) /g, x => x.toLowerCase()).replace(/ (Of|The|And|In|To|A|An|On|For|At|By) /g, x => x.toLowerCase()) : s; // A TITLE THAT SHOUTS
 Live.configure({ key, region: 'FR', language: 'en-GB', pages: 3, timeout: 20000, ...(process.env.TMDB_BASE ? { base: process.env.TMDB_BASE, retryBase: 20 } : {}) });
 const ok = await Live.test(); if (!ok.ok) throw new Error(ok.message);
 
 async function pool(items, size, work) { let i = 0, bad = 0; await Promise.all(Array.from({ length: size }, async () => { while (i < items.length) { const x = items[i++]; try { await work(x); } catch (e) { bad++; if (bad < 4) say('  skipped:', x.title, '-', e.message); } } })); return bad; }
 
 // 1. What is on the platforms
-let T = (await Live.load({ force: true })).filter(t => t.img?.poster && !(t.tmdb.votes > 40 && t.tmdb.score < 5.6));
+const missing = () => Live.status().warnings.some(w => /did not load: (?!Trending\.)/.test(w)); let all = await Live.load({ force: true });
+for (let go = 1; go < 3 && missing(); go++) { await new Promise(r => setTimeout(r, +process.env.WAIT || 60000)); all = await Live.load({ force: true }); }
+if (missing()) throw new Error(`${Live.status().warnings.join(' ')} Nothing was changed.`); // half a list is worse than yesterday's
+let T = all.filter(t => t.img?.poster && !(t.tmdb.votes > 40 && t.tmdb.score < 5.6));
+const found = [...T];
 say(`${T.length} titles found. ${Live.status().warnings.join(' ')}`);
 
 // 2. Netflix's own Top 10 for France, from its public page
@@ -40,13 +49,13 @@ async function netflix(kind) {
   const text = s => s.replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&quot;/g, '"').replace(/&amp;/g, '&');
   let from = 0; for (const m of marks) { const alts = [...html.slice(from, m.index).matchAll(/\balt="([^"]{1,140})"/g)].map(x => text(x[1])).filter(Boolean); from = m.index; if (alts.length && +m[1] >= 1 && +m[1] <= 10) names[+m[1] - 1] = alts.at(-1).replace(/: (Season \d+|Limited Series|Part \d+|Volume \d+)$/i, ''); }
   if (names.filter(Boolean).length < 8) throw new Error(`only ${names.filter(Boolean).length} names could be read`);
-  return [...new Set(names.filter(Boolean))];
+  return Array.from(names, (n, i) => n && names.indexOf(n) === i ? n : null); // a gap or a second season must not move the others up
 }
 let official = 0;
 for (const kind of ['film', 'series']) try {
-  const names = await netflix(kind); let pos = 0;
-  for (const name of names) {
-    pos++; const same = t => t.type === kind && [t.title, t.title_fr].some(x => x && plain(x) === plain(name));
+  const names = await netflix(kind);
+  for (const [i, name] of names.entries()) {
+    if (!name) continue; const pos = i + 1, same = t => t.type === kind && [t.title, t.title_fr].some(x => x && plain(x) === plain(name));
     let t = T.find(x => same(x) && x.platforms.includes('Netflix')) || T.find(same);
     if (!t) { t = (await Live.search(name).catch(() => [])).find(same); if (t?.img?.poster) T.push(t); else { say('  not on TMDB:', name); continue; } }
     if (!t.platforms.includes('Netflix')) t.platforms.unshift('Netflix'); t.top = true; t.ranks.push({ platform: 'Netflix', list: kind, pos, source: 'Netflix' }); official++;
@@ -60,28 +69,40 @@ T = T.sort((a, b) => best(a) - best(b)).slice(0, MAX);
 await pool(T, 6, async t => { const p = [...t.platforms], released = t.released; await Live.details(t); if (!t.platforms?.length && t.top) t.platforms = p; if (t.top && !t.platforms.includes('Netflix')) t.platforms.unshift('Netflix'); t.released ||= released; });
 T = T.filter(t => t.platforms?.length && t.synopsis);
 
+// When did a title join a platform? Remember what was there before; the first time, nothing counts as new.
+const joinFile = path.join(root, '.cache', 'joined.json'); let joined = null; try { joined = JSON.parse(await fs.readFile(joinFile, 'utf8')); } catch {}
+{ const first = !joined, day = today.toISOString().slice(0, 10); joined ||= {}; let n = 0;
+  for (const t of new Set([...T, ...found])) for (const p of t.platforms || []) { const k = `${t.type}-${t.tmdb.id}@${p}`; if (!(k in joined)) joined[k] = first ? '' : day; }
+  for (const t of T) if (t.type === 'film' && t.year >= today.getFullYear() - 2) { const d = t.platforms.map(p => joined[`${t.type}-${t.tmdb.id}@${p}`]).filter(Boolean).sort().at(-1); if (d && d > (t.released || '')) { t.added = d; n++; } }
+  await fs.mkdir(path.dirname(joinFile), { recursive: true }); await fs.writeFile(joinFile, JSON.stringify(joined)); say(first ? 'Remembering what is on each platform from today on.' : `${n} recent films joined a platform since the first visit.`); }
+
 // 4. What is coming: TMDB's dates, plus the dates announced in France that were read by hand
 let C = []; try { C = await Live.upcoming(); say(`${C.length} dates from TMDB.`); } catch (e) { say('::warning::TMDB gave no upcoming dates: ' + e.message); }
-const at = today.toISOString().slice(0, 10), same = (a, b) => plain(a.title) === plain(b.title) && a.type === b.type && (a.season || 1) === (b.season || 1);
+const at = new Date(today - 21 * 864e5).toISOString().slice(0, 10), same = (a, b) => plain(a.title) === plain(b.title) && a.type === b.type && (a.season || 1) === (b.season || 1);
 const hand = (await list('coming.js', 'COMING')).filter(c => c.date >= at);
 await pool(hand, 6, async c => { // borrow the official picture
   const t = { ...c, links: {}, ranks: [], tmdb: null, season: null }; const hit = (await Live.search(c.title)).find(x => x.type === c.type && [x.title, x.title_fr].some(n => n && [c.title, c.title_fr].some(m => m && plain(m) === plain(n))) && (!c.year || !x.year || Math.abs(x.year - c.year) < 2)); if (hit) { c.img = hit.img; c.tmdb = hit.tmdb; }
 });
 for (const c of hand) { const i = C.findIndex(x => same(x, c)); if (i < 0) C.push(c); else C[i] = { ...C[i], ...c, img: C[i].img || c.img }; } // a date announced for France wins
-C = C.filter(c => c.synopsis && c.genres?.length).sort((a, b) => a.date.localeCompare(b.date));
+const now = today.toISOString().slice(0, 10); // what arrived in the last three weeks stays, until the platforms' own lists have it
+for (const c of await memo('coming.json', [])) if (c.date >= at && c.date <= now && !C.some(x => same(x, c))) C.push(c);
+const twins = (a, b) => a.date === b.date && a.type === b.type && ((a.tmdb?.id && a.tmdb.id === b.tmdb?.id) || (a.img?.backdrop && a.img.backdrop === b.img?.backdrop) || [a.title, a.title_fr].some(x => x && [b.title, b.title_fr].some(y => y && plain(x) === plain(y))));
+C = C.filter((c, i) => !C.some((x, j) => j < i && twins(x, c))).filter(c => !(c.type === 'series' && c.season > 3 && c.genres?.includes('Documentary'))); // one entry per title, no weekly magazines
+C = C.filter(c => c.synopsis && c.genres?.length).sort((a, b) => a.date.localeCompare(b.date)); await remember('coming.json', C);
 
 // 5. Rotten Tomatoes scores. First Wikidata, which keeps them for most films and is free to reuse; then the ones read by hand for this app; then OMDb if there is a key.
 const film = t => t.imdb_id && /^tt\d+$/.test(t.imdb_id); let open = 0, byHand = 0;
-try {
-  const ids = T.filter(film).map(t => t.imdb_id), got = new Map();
-  for (let i = 0; i < ids.length; i += 200) {
-    const query = `SELECT ?imdb ?score ?date WHERE { VALUES ?imdb { ${ids.slice(i, i + 200).map(x => `"${x}"`).join(' ')} } ?i wdt:P345 ?imdb; p:P444 ?s. ?s ps:P444 ?score; pq:P447 wd:Q105584. OPTIONAL { ?s pq:P585 ?date } }`;
-    const r = await fetch(process.env.WIKIDATA || 'https://query.wikidata.org/sparql', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/sparql-results+json', 'user-agent': 'Affiche/1.0 (https://github.com/' + (process.env.GITHUB_REPOSITORY || 'affiche') + ')' }, body: 'query=' + encodeURIComponent(query), signal: AbortSignal.timeout(60000) });
-    if (!r.ok) throw new Error('answer ' + r.status);
-    for (const x of (await r.json()).results.bindings) { const m = /^(\d{1,3})\s?%$/.exec(x.score.value), at = x.date?.value || '', old = got.get(x.imdb.value); if (m && +m[1] <= 100 && (!old || at > old.at)) got.set(x.imdb.value, { at, rt: +m[1] }); }
-  }
-  for (const t of T) { const s = got.get(t.imdb_id); if (s) { t.rt = s.rt; open++; } }
-} catch (e) { say('::warning::Wikidata gave no scores today: ' + e.message); }
+const ids = T.filter(film).map(t => t.imdb_id), got = new Map(), oldRt = await memo('rt.json', {});
+for (let i = 0; i < ids.length; i += 200) for (let go = 1; go <= 3; go++) try {
+  const query = `SELECT ?imdb ?score ?date WHERE { VALUES ?imdb { ${ids.slice(i, i + 200).map(x => `"${x}"`).join(' ')} } ?i wdt:P345 ?imdb; p:P444 ?s. ?s ps:P444 ?score; pq:P447 wd:Q105584. OPTIONAL { ?s pq:P585 ?date } }`;
+  const r = await fetch(process.env.WIKIDATA || 'https://query.wikidata.org/sparql', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/sparql-results+json', 'user-agent': 'Affiche/1.0 (https://github.com/' + (process.env.GITHUB_REPOSITORY || 'affiche') + ')' }, body: 'query=' + encodeURIComponent(query), signal: AbortSignal.timeout(60000) });
+  if (!r.ok) throw new Error('answer ' + r.status);
+  for (const x of (await r.json()).results.bindings) { const m = /^(\d{1,3})\s?%$/.exec(x.score.value), at = x.date?.value || '', old = got.get(x.imdb.value); if (m && +m[1] <= 100 && (!old || at > old.at)) got.set(x.imdb.value, { at, rt: +m[1] }); }
+  break;
+} catch (e) { if (go === 3) say(`::warning::Wikidata did not answer for ${Math.min(200, ids.length - i)} titles (${e.message}). Their last known score is kept.`); else await new Promise(r => setTimeout(r, +process.env.WAIT || go * 10000)); }
+for (const [id, s] of got) oldRt[id] = s.rt;
+await remember('rt.json', oldRt);
+for (const t of T) if (oldRt[t.imdb_id] != null) { t.rt = oldRt[t.imdb_id]; open++; }
 const checked = new Map((await list('data.js', 'DATA')).map(t => [plain(t.title) + t.type, t]));
 for (const t of T) { const s = checked.get(plain(t.title) + t.type); if (!s || (s.type === 'film' && Math.abs((s.year || 0) - (t.year || 0)) > 1) || (s.season || 1) !== (t.season || 1)) continue; if (t.rt == null && s.rt != null) { t.rt = s.rt; byHand++; } if (t.imdb == null && s.imdb != null) t.imdb = s.imdb; }
 say(`Rotten Tomatoes: ${open} scores from Wikidata, ${byHand} read by hand.`);
@@ -98,8 +119,10 @@ if (omdb) {
   await fs.mkdir(path.dirname(cacheFile), { recursive: true }); await fs.writeFile(cacheFile, JSON.stringify(store));
 }
 
+for (const t of [...T, ...C]) { t.synopsis = tidyText(t.synopsis); t.title = calm(t.title); }
+
 // 6. Never replace a good day with a bad one
-const on = new Set(T.flatMap(t => t.platforms)); say(`${T.length} titles on ${[...on].join(', ')}. ${official} from Netflix's own Top 10. ${C.length} coming. ${T.filter(t => t.rt != null).length} with a Rotten Tomatoes score.`);
+const on = new Set(T.flatMap(t => t.platforms)); say(`${T.length} titles on ${[...on].join(', ')}. ${official} from Netflix's own Top 10. ${C.filter(c => c.date > now).length} coming. ${T.filter(t => t.rt != null).length} with a Rotten Tomatoes score.`);
 if (T.length < MIN || on.size < 4) throw new Error(`Only ${T.length} titles on ${on.size} platforms: that cannot be right, so nothing was changed.`);
 
 // Title logos: some are black, made for white paper. Look at a small copy of each and mark the dark ones, so the page can show them in white.
@@ -114,27 +137,29 @@ function brightness(png) { // plain 8-bit PNG only; anything else returns null
     prev = cur; }
   return { light: solid ? light / solid : 255, full: solid / (255 * W * H) };
 }
+const LOGO = { 'Dune film': 'text', 'Only Murders in the Building series': 'white' }; // looked at by eye: this one cannot be read, that one needs to be white
 const logoFile = path.join(root, '.cache', 'title-logos.json'); let seen = {}; try { seen = JSON.parse(await fs.readFile(logoFile, 'utf8')); } catch {}
 await pool(C.filter(c => c.tmdb && c.img && !c.img.logo), 6, c => Live.pictures(c));
 const withLogo = [...T, ...C].filter(t => t.img?.logo);
 await pool(withLogo, 10, async t => {
   const name = t.img.logo.split('/').pop(); if (!(name in seen)) { const r = await fetch(t.img.logo.replace(/\/w\d+\//, '/w92/'), { signal: AbortSignal.timeout(20000) }); if (!r.ok) { t.img.logo = null; return; } seen[name] = brightness(Buffer.from(await r.arrayBuffer())); }
-  const b = seen[name]; if (b && b.full > .93) t.img.logo = null; else if (b && b.light < 72) t.img.logoDark = true; // a full rectangle is a picture, not a logo
+  const b = seen[name]; if (b && b.full > .93) t.img.logo = null; else if (b && b.light < 72) t.img.logoDark = true; const own = LOGO[`${t.title} ${t.type}`]; if (own === 'text') t.img.logo = null; else if (own === 'white') t.img.logoDark = true; // a full rectangle is a picture, not a logo
 });
 await fs.mkdir(path.dirname(logoFile), { recursive: true }); await fs.writeFile(logoFile, JSON.stringify(seen));
 say(`Title logos: ${withLogo.filter(t => t.img.logo).length} of ${T.length + C.length}, ${withLogo.filter(t => t.img.logoDark).length} turned white.`);
 
 const logos = await Live.logos().catch(() => ({})); say(`Logos: ${Object.keys(logos).join(', ') || 'none, so names in letters'}.`);
-const S = await list('starters.js', 'STARTERS');
-await pool(S, 6, async s => { const r = (await Live.search(s.title)).find(x => x.type === s.type && Math.abs((x.year || 0) - s.year) < 2); if (r?.img) { s.img = r.img; s.tmdb = r.tmdb; } });
-
-const slim = t => { const o = {}; for (const k of ['id', 'title', 'title_fr', 'type', 'year', 'season', 'date', 'note', 'platforms', 'released', 'genres', 'moods', 'runtime', 'minutes', 'synopsis', 'why', 'rt', 'imdb', 'ranks', 'links', 'tmdb', 'trailerKey', 'director', 'creators']) { const v = t[k]; if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) o[k] = v; }
-  if (t.live) o.live = true; if (t.cast?.length) o.cast = t.cast.slice(0, 4).map(c => ({ name: c.name || c })); if (t.img) o.img = { poster: t.img.poster, backdrop: t.img.backdrop, ...(t.img.clean ? { clean: t.img.clean } : {}), ...(t.img.logo ? { logo: t.img.logo, logoR: Math.round((t.img.logoR || 2.6) * 100) / 100, ...(t.img.logoDark ? { logoDark: true } : {}) } : {}) }; if (t.providers?.link) o.providers = { link: t.providers.link };
+const slim = t => { const o = {}; for (const k of ['id', 'title', 'title_fr', 'type', 'year', 'season', 'date', 'note', 'platforms', 'released', 'genres', 'moods', 'runtime', 'minutes', 'synopsis', 'why', 'rt', 'imdb', 'ranks', 'links', 'tmdb', 'trailerKey', 'director', 'creators', 'added', 'rel']) { const v = t[k]; if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) o[k] = v; }
+  if (t.live) o.live = true; if (t.kids) o.kids = true; if (t.next_episode >= today.toISOString().slice(0, 10)) o.next = t.next_episode; if (t.cast?.length) o.cast = t.cast.slice(0, 4).map(c => ({ name: c.name || c })); if (t.img) o.img = { poster: t.img.poster, backdrop: t.img.backdrop, ...(t.img.clean ? { clean: t.img.clean } : {}), ...(t.img.logo ? { logo: t.img.logo, logoR: Math.round((t.img.logoR || 2.6) * 100) / 100, ...(t.img.logoDark ? { logoDark: true } : {}) } : {}) }; if (t.providers?.link) o.providers = { link: t.providers.link };
   if (t.trailerKey) o.links = { ...o.links, trailer: 'https://www.youtube.com/watch?v=' + t.trailerKey }; return o; };
+const S = await list('starters.js', 'STARTERS');
+await pool(S, 6, async s => { const r = (await Live.search(s.title)).find(x => x.type === s.type && Math.abs((x.year || 0) - s.year) < 2); if (r?.img) { await Live.details(r).catch(() => {}); s.img = slim(r).img; s.tmdb = r.tmdb; if (r.rel?.length) s.rel = r.rel; } });
+
 const lines = (name, items) => `const ${name} = [\n${items.map(x => JSON.stringify(x).replace(/</g, '\\u003c')).join(',\n')}\n];\n`;
 const nice = today.toLocaleString('en-GB', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const meta = { auto: true, logos, at: today.toISOString(), checked: nice, sources: 'TMDB, JustWatch, Netflix and Wikidata', ranks: official ? 'The Netflix Top 10 is Netflix’s own weekly list for France. On the other platforms, titles are sorted by popularity on TMDB.' : 'Titles are sorted by popularity on TMDB.' };
 await fs.writeFile(path.join(dist, 'data.js'), `const META = ${JSON.stringify(meta)};\n` + lines('DATA', T.map(slim)));
 await fs.writeFile(path.join(dist, 'coming.js'), lines('COMING', C.map(slim)));
 await fs.writeFile(path.join(dist, 'starters.js'), lines('STARTERS', S));
+await remember('ids.json', JSON.parse(kept.get(IDS) || '{}'));
 say('Website written to dist/.');
