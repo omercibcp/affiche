@@ -4,6 +4,7 @@
    If something looks wrong it stops, and the site keeps yesterday's version. */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), app = path.join(root, 'app'), dist = path.join(root, 'dist'), cacheFile = path.join(root, '.cache', 'scores.json');
@@ -69,7 +70,22 @@ await pool(hand, 6, async c => { // borrow the official picture
 for (const c of hand) { const i = C.findIndex(x => same(x, c)); if (i < 0) C.push(c); else C[i] = { ...C[i], ...c, img: C[i].img || c.img }; } // a date announced for France wins
 C = C.filter(c => c.synopsis && c.genres?.length).sort((a, b) => a.date.localeCompare(b.date));
 
-// 5. Scores, remembered between days so that the free OMDb allowance is enough
+// 5. Rotten Tomatoes scores. First Wikidata, which keeps them for most films and is free to reuse; then the ones read by hand for this app; then OMDb if there is a key.
+const film = t => t.imdb_id && /^tt\d+$/.test(t.imdb_id); let open = 0, byHand = 0;
+try {
+  const ids = T.filter(film).map(t => t.imdb_id), got = new Map();
+  for (let i = 0; i < ids.length; i += 200) {
+    const query = `SELECT ?imdb ?score ?date WHERE { VALUES ?imdb { ${ids.slice(i, i + 200).map(x => `"${x}"`).join(' ')} } ?i wdt:P345 ?imdb; p:P444 ?s. ?s ps:P444 ?score; pq:P447 wd:Q105584. OPTIONAL { ?s pq:P585 ?date } }`;
+    const r = await fetch(process.env.WIKIDATA || 'https://query.wikidata.org/sparql', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/sparql-results+json', 'user-agent': 'Affiche/1.0 (https://github.com/' + (process.env.GITHUB_REPOSITORY || 'affiche') + ')' }, body: 'query=' + encodeURIComponent(query), signal: AbortSignal.timeout(60000) });
+    if (!r.ok) throw new Error('answer ' + r.status);
+    for (const x of (await r.json()).results.bindings) { const m = /^(\d{1,3})\s?%$/.exec(x.score.value), at = x.date?.value || '', old = got.get(x.imdb.value); if (m && +m[1] <= 100 && (!old || at > old.at)) got.set(x.imdb.value, { at, rt: +m[1] }); }
+  }
+  for (const t of T) { const s = got.get(t.imdb_id); if (s) { t.rt = s.rt; open++; } }
+} catch (e) { say('::warning::Wikidata gave no scores today: ' + e.message); }
+const checked = new Map((await list('data.js', 'DATA')).map(t => [plain(t.title) + t.type, t]));
+for (const t of T) { const s = checked.get(plain(t.title) + t.type); if (!s || (s.type === 'film' && Math.abs((s.year || 0) - (t.year || 0)) > 1) || (s.season || 1) !== (t.season || 1)) continue; if (t.rt == null && s.rt != null) { t.rt = s.rt; byHand++; } if (t.imdb == null && s.imdb != null) t.imdb = s.imdb; }
+say(`Rotten Tomatoes: ${open} scores from Wikidata, ${byHand} read by hand.`);
+// OMDb: remembered between days so that the free allowance is enough
 if (omdb) {
   let store = {}; try { store = JSON.parse(await fs.readFile(cacheFile, 'utf8')); } catch {}
   let left = 900, stop = false; const old = t => { const s = store[t.imdb_id]; return !s || Date.now() - s.at > (t.is_new ? 3 : 21) * 864e5; };
@@ -78,7 +94,7 @@ if (omdb) {
     if (r.status === 401) { stop = true; say('::warning::OMDb refused the key, or today’s allowance is used up.'); return; } const d = await r.json(); if (d.Response === 'False') return;
     store[t.imdb_id] = { at: Date.now(), rt: parseInt((d.Ratings || []).find(x => x.Source === 'Rotten Tomatoes')?.Value) || null, imdb: parseFloat(d.imdbRating) || null };
   });
-  for (const t of T) { const s = store[t.imdb_id]; if (s) { t.rt = s.rt; t.imdb = s.imdb; } }
+  for (const t of T) { const s = store[t.imdb_id]; if (s) { t.rt = s.rt ?? t.rt; t.imdb = s.imdb ?? t.imdb; } }
   await fs.mkdir(path.dirname(cacheFile), { recursive: true }); await fs.writeFile(cacheFile, JSON.stringify(store));
 }
 
@@ -86,16 +102,38 @@ if (omdb) {
 const on = new Set(T.flatMap(t => t.platforms)); say(`${T.length} titles on ${[...on].join(', ')}. ${official} from Netflix's own Top 10. ${C.length} coming. ${T.filter(t => t.rt != null).length} with a Rotten Tomatoes score.`);
 if (T.length < MIN || on.size < 4) throw new Error(`Only ${T.length} titles on ${on.size} platforms: that cannot be right, so nothing was changed.`);
 
+// Title logos: some are black, made for white paper. Look at a small copy of each and mark the dark ones, so the page can show them in white.
+function brightness(png) { // plain 8-bit PNG only; anything else returns null
+  if (png.readUInt32BE(0) !== 0x89504e47) return null; let at = 8, W, H, type, bits, lace, pal = null, trns = null; const data = [];
+  while (at < png.length) { const n = png.readUInt32BE(at), k = png.toString('latin1', at + 4, at + 8), d = png.subarray(at + 8, at + 8 + n); at += n + 12; if (k === 'IHDR') { W = d.readUInt32BE(0); H = d.readUInt32BE(4); bits = d[8]; type = d[9]; lace = d[12]; } else if (k === 'PLTE') pal = d; else if (k === 'tRNS') trns = d; else if (k === 'IDAT') data.push(d); else if (k === 'IEND') break; }
+  if (bits !== 8 || lace || W * H > 4e6) return null; const c = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[type]; if (!c) return null;
+  const raw = zlib.inflateSync(Buffer.concat(data)), row = W * c; let prev = new Uint8Array(row), p = 0, light = 0, solid = 0;
+  for (let y = 0; y < H; y++) { const f = raw[p++], cur = Uint8Array.from(raw.subarray(p, p + row)); p += row;
+    for (let i = 0; i < row; i++) { const a = i >= c ? cur[i - c] : 0, b = prev[i], q = i >= c ? prev[i - c] : 0; let v = 0; if (f === 1) v = a; else if (f === 2) v = b; else if (f === 3) v = (a + b) >> 1; else if (f === 4) { const e = a + b - q, x = Math.abs(e - a), z = Math.abs(e - b), w = Math.abs(e - q); v = x <= z && x <= w ? a : z <= w ? b : q; } cur[i] = cur[i] + v; }
+    for (let x = 0; x < W; x++) { const i = x * c; let r, g, b, al = 255; if (type === 3) { const k = cur[i]; [r, g, b] = [pal[k * 3], pal[k * 3 + 1], pal[k * 3 + 2]]; al = trns && k < trns.length ? trns[k] : 255; } else if (type === 0 || type === 4) { r = g = b = cur[i]; if (type === 4) al = cur[i + 1]; } else { r = cur[i]; g = cur[i + 1]; b = cur[i + 2]; if (type === 6) al = cur[i + 3]; } light += (.3 * r + .59 * g + .11 * b) * al; solid += al; }
+    prev = cur; }
+  return { light: solid ? light / solid : 255, full: solid / (255 * W * H) };
+}
+const logoFile = path.join(root, '.cache', 'title-logos.json'); let seen = {}; try { seen = JSON.parse(await fs.readFile(logoFile, 'utf8')); } catch {}
+await pool(C.filter(c => c.tmdb && c.img && !c.img.logo), 6, c => Live.pictures(c));
+const withLogo = [...T, ...C].filter(t => t.img?.logo);
+await pool(withLogo, 10, async t => {
+  const name = t.img.logo.split('/').pop(); if (!(name in seen)) { const r = await fetch(t.img.logo.replace(/\/w\d+\//, '/w92/'), { signal: AbortSignal.timeout(20000) }); if (!r.ok) { t.img.logo = null; return; } seen[name] = brightness(Buffer.from(await r.arrayBuffer())); }
+  const b = seen[name]; if (b && b.full > .93) t.img.logo = null; else if (b && b.light < 72) t.img.logoDark = true; // a full rectangle is a picture, not a logo
+});
+await fs.mkdir(path.dirname(logoFile), { recursive: true }); await fs.writeFile(logoFile, JSON.stringify(seen));
+say(`Title logos: ${withLogo.filter(t => t.img.logo).length} of ${T.length + C.length}, ${withLogo.filter(t => t.img.logoDark).length} turned white.`);
+
 const logos = await Live.logos().catch(() => ({})); say(`Logos: ${Object.keys(logos).join(', ') || 'none, so names in letters'}.`);
 const S = await list('starters.js', 'STARTERS');
 await pool(S, 6, async s => { const r = (await Live.search(s.title)).find(x => x.type === s.type && Math.abs((x.year || 0) - s.year) < 2); if (r?.img) { s.img = r.img; s.tmdb = r.tmdb; } });
 
 const slim = t => { const o = {}; for (const k of ['id', 'title', 'title_fr', 'type', 'year', 'season', 'date', 'note', 'platforms', 'released', 'genres', 'moods', 'runtime', 'minutes', 'synopsis', 'why', 'rt', 'imdb', 'ranks', 'links', 'tmdb', 'trailerKey', 'director', 'creators']) { const v = t[k]; if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) o[k] = v; }
-  if (t.live) o.live = true; if (t.cast?.length) o.cast = t.cast.slice(0, 4).map(c => ({ name: c.name || c })); if (t.img) o.img = { poster: t.img.poster, backdrop: t.img.backdrop }; if (t.providers?.link) o.providers = { link: t.providers.link };
+  if (t.live) o.live = true; if (t.cast?.length) o.cast = t.cast.slice(0, 4).map(c => ({ name: c.name || c })); if (t.img) o.img = { poster: t.img.poster, backdrop: t.img.backdrop, ...(t.img.clean ? { clean: t.img.clean } : {}), ...(t.img.logo ? { logo: t.img.logo, logoR: Math.round((t.img.logoR || 2.6) * 100) / 100, ...(t.img.logoDark ? { logoDark: true } : {}) } : {}) }; if (t.providers?.link) o.providers = { link: t.providers.link };
   if (t.trailerKey) o.links = { ...o.links, trailer: 'https://www.youtube.com/watch?v=' + t.trailerKey }; return o; };
 const lines = (name, items) => `const ${name} = [\n${items.map(x => JSON.stringify(x).replace(/</g, '\\u003c')).join(',\n')}\n];\n`;
 const nice = today.toLocaleString('en-GB', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-const meta = { auto: true, logos, at: today.toISOString(), checked: nice, sources: 'TMDB, JustWatch and Netflix', ranks: official ? 'The Netflix Top 10 is Netflix’s own weekly list for France. On the other platforms, titles are sorted by popularity on TMDB.' : 'Titles are sorted by popularity on TMDB.' };
+const meta = { auto: true, logos, at: today.toISOString(), checked: nice, sources: 'TMDB, JustWatch, Netflix and Wikidata', ranks: official ? 'The Netflix Top 10 is Netflix’s own weekly list for France. On the other platforms, titles are sorted by popularity on TMDB.' : 'Titles are sorted by popularity on TMDB.' };
 await fs.writeFile(path.join(dist, 'data.js'), `const META = ${JSON.stringify(meta)};\n` + lines('DATA', T.map(slim)));
 await fs.writeFile(path.join(dist, 'coming.js'), lines('COMING', C.map(slim)));
 await fs.writeFile(path.join(dist, 'starters.js'), lines('STARTERS', S));
