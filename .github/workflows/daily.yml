@@ -1,0 +1,55 @@
+# Refreshes Affiche by itself, twice a day, and puts it online.
+name: Update Affiche
+on:
+  schedule:
+    - cron: "23 4,16 * * *"
+      timezone: "Europe/Paris"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: affiche
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.online.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Remember scores between days
+        uses: actions/cache@v6
+        with:
+          path: .cache
+          key: scores-${{ github.run_id }}
+          restore-keys: scores-
+      - name: Read today's titles
+        run: node robot/update.mjs
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          OMDB_KEY: ${{ secrets.OMDB_KEY }}
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - id: online
+        uses: actions/deploy-pages@v5
+      - name: Stay awake
+        # GitHub stops the schedule of a public project after 60 days without a change, so leave a small mark once a month.
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(cat robot/last-mark.txt 2>/dev/null || echo 0); now=$(date +%s)
+          if [ $((now - last)) -gt 2592000 ]; then
+            echo "$now" > robot/last-mark.txt
+            git config user.name "affiche-robot"; git config user.email "actions@users.noreply.github.com"
+            git add robot/last-mark.txt && git commit -m "Still here" && git push
+          fi
