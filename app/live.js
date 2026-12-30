@@ -1,7 +1,7 @@
 /*
   Affiche: live data layer. One global, Live. No dependencies.
 
-  TESTED AGAINST A MOCK SERVER ONLY (/home/claude/live/mock.js), NOT AGAINST THE REAL TMDB OR OMDb.
+  TESTED AGAINST A MOCK SERVER ONLY (live/mock.js), NOT AGAINST THE REAL TMDB OR OMDb.
   Neither service could be reached from the machine this was written on, and no real key was used.
   Endpoints and parameters follow developer.themoviedb.org (read on 30 December 2026). That site does not
   show example answers without signing in, so the shape of the answers comes from general knowledge
@@ -892,6 +892,12 @@
 
   function names(list) { return list.map(function (x) { return x.name; }).filter(Boolean); }
 
+  // The best liked poster without any lettering.
+  function textless(posters) {
+    var x = (posters || []).filter(function (i) { return !i.iso_639_1; }).sort(function (a, b) { return (b.vote_average || 0) - (a.vote_average || 0) || (b.vote_count || 0) - (a.vote_count || 0); })[0];
+    return x ? x.file_path : null;
+  }
+
   function readDetails(d, type, trailer) {
     var film = type === "film", today = day(Date.now()), p = {}, title = film ? d.title : d.name;
     var translations = d.translations && d.translations.translations || [];
@@ -947,11 +953,13 @@
     }
 
     var logos = d.images && d.images.logos || [], logo = null;
-    [lang(), "en", null].forEach(function (x) { if (!logo) logo = logos.filter(function (i) { return (i.iso_639_1 || null) === x; })[0]; });
+    [lang(), "en", null, "fr"].forEach(function (x) { if (!logo) logo = logos.filter(function (i) { return (i.iso_639_1 || null) === x; })[0]; });
     p.img = {
       poster: image("poster", "w342", d.poster_path), poster_large: image("poster", "w500", d.poster_path),
       backdrop: image("backdrop", "w780", d.backdrop_path), backdrop_large: image("backdrop", "w1280", d.backdrop_path),
-      logo: logo ? image("logo", /\.svg$/i.test(logo.file_path) ? "original" : "w500", logo.file_path) : null // svg: original size only
+      clean: image("poster", "w780", textless(d.images && d.images.posters)),
+      logo: logo ? image("logo", "w500", logo.file_path.replace(/\.svg$/i, ".png")) : null, // TMDB also serves its svg logos as png
+      logoR: logo ? logo.aspect_ratio || (logo.width && logo.height ? logo.width / logo.height : null) : null
     };
     return p;
   }
@@ -1131,6 +1139,18 @@
     return out;
   }
 
+  // Pictures for a title that has no details yet.
+  async function pictures(t) {
+    var langs = [lang(), "en", null, "fr"], d, logo = null;
+    await setupImages();
+    d = await tmdb("/" + kind(t.type) + "/" + t.tmdb.id + "/images", { include_image_language: "en,null,fr" });
+    langs.forEach(function (x) { if (!logo) logo = (d.logos || []).filter(function (i) { return (i.iso_639_1 || null) === x; })[0]; });
+    if (!logo || !t.img) return t;
+    t.img.logo = image("logo", "w500", logo.file_path.replace(/\.svg$/i, ".png"));
+    t.img.logoR = logo.aspect_ratio || (logo.width && logo.height ? logo.width / logo.height : null);
+    return t;
+  }
+
   async function upcoming(options) {
     var o = options || {}, from = day(Date.now() + DAY), to = day(Date.now() + (o.days || 150) * DAY), language = cfg.language, found = {}, jobs = [];
     await setupImages();
@@ -1208,7 +1228,7 @@
   if (kept && kept.key) configure({ key: kept.key, omdb: kept.omdb || "", region: kept.region, language: kept.language });
 
   root.Live = {
-    configure: configure, settings: settings, test: test, load: load, details: details, search: search, similar: similar, upcoming: upcoming, logos: logos,
+    configure: configure, settings: settings, test: test, load: load, details: details, search: search, similar: similar, upcoming: upcoming, logos: logos, pictures: pictures,
     status: status, forget: forget, ageText: ageText, PLATFORMS: PLATFORMS.slice(), ATTRIBUTION: ATTRIBUTION,
     _: { readKey: readKey, matchProviders: matchProviders, genresOf: genresOf, moodsOf: moodsOf, pickTrailer: pickTrailer, judge: judge, shorten: shorten, retryAfter: retryAfter }
   };

@@ -51,17 +51,23 @@ const S = STARTERS.map(t => fill({ ...t, id: 'start-' + slug(t.title), starter: 
 
 /* ---------- covers ---------- */
 const look = t => Covers.art(t);
-const cover = (t, shape) => {
-  const img = shape === 'portrait' ? t.img?.poster : t.img?.backdrop || t.img?.poster;
-  return `<div class="cov${img ? ' photo' : ''}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async" data-t="${esc(t.id)}" data-s="${shape}">${shape !== 'portrait' && t.img.backdrop ? Covers.letter(t, 'landscape') : ''}` : look(t).svg + Covers.letter(t, shape)}</div>`;
+const sized = (u, w) => u && u.replace(/\/t\/p\/w\d+\//, `/t/p/w${w}/`);
+/* The title as its own official logo, sized so that wide and tall ones weigh the same. No logo: lettering in the style of the film. */
+const logoWidth = (t, k) => Math.round(k * Math.sqrt(clamp(.5, t.img.logoR || 2.6, 9)));
+const titled = t => t.img?.logo ? `<div class="tl" style="width:${Math.min(66, logoWidth(t, 23))}cqw"><img class="${t.img.logoDark ? 'inv' : ''}" src="${esc(sized(t.img.logo, 300))}" alt="" loading="lazy" decoding="async" data-l="${esc(t.id)}"></div>` : Covers.letter(t, 'landscape');
+const heading = (t, attr = '') => t.img?.logo ? `<h2 class="tlh"${attr}><span class="sr">${esc(t.title)}</span><img class="${t.img.logoDark ? 'inv' : ''}" style="aspect-ratio:${t.img.logoR || 'auto'};width:min(100%,${logoWidth(t, 11)}rem)" src="${esc(sized(t.img.logo, 500))}" alt="" data-h="${esc(t.title)}"></h2>` : `<h2${attr}>${esc(t.title)}</h2>`;
+const cover = (t, shape, use) => {
+  const I = t.img, img = shape !== 'portrait' ? I?.backdrop || I?.poster : use === 'slats' ? sized(I?.clean, 780) || sized(I?.backdrop, 1280) || sized(I?.poster, 780) : use && !LITE && innerWidth > 700 ? sized(I?.poster, 500) : I?.poster; // a tall slice needs a big picture, best without lettering
+  return `<div class="cov${img ? ' photo' : ''}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async" data-t="${esc(t.id)}" data-s="${shape}">${shape !== 'portrait' && t.img.backdrop ? titled(t) : ''}` : look(t).svg + Covers.letter(t, shape)}</div>`;
 };
+document.addEventListener('error', e => { const i = e.target, d = i.dataset || {}; if (d.l && by.get(d.l)) i.parentNode.outerHTML = Covers.letter(by.get(d.l), 'landscape'); else if (d.h) i.replaceWith(d.h); }, true);
 document.addEventListener('error', e => { const i = e.target; if (i.dataset?.p) { i.parentNode?.classList.remove('logo'); i.replaceWith(SHORT[i.dataset.p] || i.dataset.p); } }, true);
 document.addEventListener('error', e => { const i = e.target, t = i.dataset?.t && by.get(i.dataset.t), c = t && i.closest('.cov'); if (c) c.outerHTML = cover({ ...t, img: null }, i.dataset.s); }, true); // no picture (offline, blocked): draw one
 const tint = t => { const k = look(t); return `--d:${t.img ? '#101010' : k.pal[3]};--e:${t.img ? '#fff' : k.glow};--n:${t.title.length}`; };
 const longDate = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 const arrives = t => { const n = daysTo(t.date); return n > 30 ? `Arrives ${new Date(t.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : n > 1 ? `Arrives in ${n} days` : n === 1 ? 'Arrives tomorrow' : n === 0 ? 'Out today' : 'Out now'; };
-const facts = t => t.date ? [t.type === 'film' ? t.year && t.year < +t.date.slice(0, 4) - 1 ? `Film, ${t.year}` : 'Film' : t.season > 1 ? `Series, season ${t.season}` : 'New series', t.note].filter(Boolean).join('. ') : [t.type === 'film' ? 'Film' : 'Series', t.type === 'film' || !(t.season > 1) ? t.year : `since ${t.year}, season ${t.season}`, t.runtime].filter(Boolean).join(', ');
-const scores = t => [t.rt != null && `<span><b>${t.rt}%</b>Rotten Tomatoes</span>`, t.imdb != null && `<span><b>${t.imdb}</b>IMDb</span>`, t.rt == null && t.imdb == null && t.tmdb && `<span><b>${t.tmdb.score.toFixed(1)}</b>TMDB</span>`].filter(Boolean).join('') || '<span>No rating found yet</span>';
+const facts = t => t.date ? [t.type === 'film' ? older(t) ? `Film, ${t.year}` : 'New film' : t.season > 1 ? `Series, season ${t.season}` : 'New series', t.note].filter(Boolean).join('. ') : [t.type === 'film' ? 'Film' : 'Series', t.type === 'film' || !(t.season > 1) ? t.year : `since ${t.year}, season ${t.season}`, t.runtime].filter(Boolean).join(', ');
+const scores = t => [t.rt != null && `<span><b>${t.rt}%</b>Rotten Tomatoes</span>`, t.imdb != null && `<span><b>${t.imdb}</b>IMDb</span>`, t.tmdb?.score > 0 && `<span><b>${t.tmdb.score.toFixed(1)}</b>TMDB</span>`].filter(Boolean).join('') || '<span>No rating found yet</span>';
 const home = t => t.platforms.find(p => F.plats.includes(p)) || t.platforms[0] || ''; // a platform you have comes first
 const places = t => [home(t), ...t.platforms.filter(p => p !== home(t))];
 const chip = t => t.rt != null ? t.rt + '%' : t.imdb != null ? t.imdb.toFixed(1) : t.tmdb ? t.tmdb.score.toFixed(1) : '';
@@ -124,7 +130,7 @@ const because = t => { const { rare } = taste(); const b = favs().filter(p => p.
 const kinship = (a, b) => a.genres.filter(g => b.genres.includes(g)).length * 2 / Math.sqrt(a.genres.length * b.genres.length || 1) + a.moods.filter(g => b.moods.includes(g)).length * .9 + (a.type === b.type ? .3 : 0);
 
 /* ---------- filters ---------- */
-let F = { type: 'all', mood: 'any', plats: [], good: true, ...store.get('affiche.filters', {}) }; if (!Array.isArray(F.plats)) F.plats = [];
+let F = { type: 'all', mood: 'any', plats: [], good: true, fresh: true, ...store.get('affiche.filters', {}) }; if (!Array.isArray(F.plats)) F.plats = [];
 const pool = () => T.filter(t => (F.type === 'all' || t.type === F.type) && (F.mood === 'any' || t.moods.includes(F.mood)) && (!F.plats.length || t.platforms.some(p => F.plats.includes(p))) && (!F.good || !weak(t)) && !(t.key in nope));
 function drawFilters() {
   const n = pool().length, here = PLATS.filter(p => T.some(t => t.platforms.includes(p)));
@@ -132,13 +138,14 @@ function drawFilters() {
     <fieldset class="q"><legend>Show</legend><div class="opts">${[['all', 'Everything'], ['film', 'Films'], ['series', 'Series']].map(([k, l]) => `<button data-type="${k}" aria-pressed="${F.type === k}">${l}</button>`).join('')}</div></fieldset>
     <fieldset class="q"><legend>In the mood for</legend><div class="opts">${MOODS.map(([v, l]) => `<button data-mood="${v}" aria-pressed="${F.mood === v}">${v === 'any' ? 'Anything' : l}</button>`).join('')}</div></fieldset>
     <fieldset class="q"><legend>My platforms</legend><div class="opts">${here.map(p => `<button data-plat="${esc(p)}" aria-pressed="${F.plats.includes(p)}">${esc(p)}</button>`).join('')}</div><p style="color:#bdbdbd;margin-top:8px;font-size:15px">${F.plats.length ? 'Only these are shown.' : 'None selected, so all are shown.'}</p></fieldset>
-    <button class="sw" role="switch" id="fGood" aria-checked="${F.good}"><i></i><span>Skip weak titles<small>Hides anything under 60% on Rotten Tomatoes, or under 6.2 on IMDb when there is no Rotten Tomatoes score.</small></span></button>
+    <button class="sw" role="switch" id="fGood" aria-checked="${F.good}"><i></i><span>Skip weak titles<small>Hides anything under 60% on Rotten Tomatoes. Without a score there, it goes by IMDb or TMDB, under about 6 out of 10.</small></span></button>
+    <button class="sw" role="switch" id="fFresh" aria-checked="${!F.fresh}"><i></i><span>Library additions in Coming<small>Adds older films that are just joining a platform. Off, you only see new releases.</small></span></button>
     <p style="margin-top:22px;font-weight:600" role="status">${n} title${n === 1 ? '' : 's'} match.</p></div>`;
   const c = (F.type !== 'all') + (F.mood !== 'any') + F.plats.length; $('#nFilt').hidden = !c; $('#nFilt').textContent = c;
 }
 $('#filt').onclick = e => {
   const b = e.target.closest('button'); if (e.target.id === 'filt' || (b && 'x' in b.dataset)) return $('#filt').close(); if (!b) return;
-  if (b.dataset.type) F.type = b.dataset.type; else if (b.dataset.mood) F.mood = b.dataset.mood; else if (b.dataset.plat) F.plats = F.plats.includes(b.dataset.plat) ? F.plats.filter(p => p !== b.dataset.plat) : [...F.plats, b.dataset.plat]; else if (b.id === 'fGood') F.good = !F.good; else return;
+  if (b.dataset.type) F.type = b.dataset.type; else if (b.dataset.mood) F.mood = b.dataset.mood; else if (b.dataset.plat) F.plats = F.plats.includes(b.dataset.plat) ? F.plats.filter(p => p !== b.dataset.plat) : [...F.plats, b.dataset.plat]; else if (b.id === 'fGood') F.good = !F.good; else if (b.id === 'fFresh') F.fresh = !F.fresh; else return;
   store.set('affiche.filters', F); const sel = b.id ? '#' + b.id : b.dataset.type ? `[data-type="${b.dataset.type}"]` : b.dataset.mood ? `[data-mood="${b.dataset.mood}"]` : `[data-plat="${b.dataset.plat}"]`; drawFilters(); $(sel, $('#filt'))?.focus(); wallPage = 0; refresh(); source();
 };
 $('#bFilt').onclick = () => { drawFilters(); $('#filt').showModal(); };
@@ -157,22 +164,27 @@ $('#ask').onclick = e => {
 };
 
 /* ---------- wall ---------- */
-const MODES = { shuffle: ['Shuffle', 'Pause on a poster and similar titles slide in next to it.'], orbit: ['Orbit', 'The biggest titles sit in the centre. Drag outwards for quieter ones.'], slats: ['Slats', 'Every title is a slice, grouped by platform. The one in focus opens wide.'] };
+const MODES = { shuffle: ['Shuffle', 'Pause on a poster and similar titles slide in next to it.'], orbit: ['Orbit', 'Drag, scroll or use the arrows. It never ends.'], slats: ['Slats', 'Every title is a slice, grouped by platform. The one in focus opens wide.'] };
 let mode = store.get('affiche.mode', 'shuffle'); if (!MODES[mode]) mode = 'shuffle';
 let view = 'wall', wallPage = 0, list = [], focus = null, settled = false, pos = {}, cam = { x: 0, y: 0 }, dwell = 0, busy = 0, grid = null, els = {};
 $('#modes').innerHTML = Object.entries(MODES).map(([k, v]) => `<button data-m="${k}" aria-pressed="false">${v[0]}</button>`).join('');
-const perWall = () => wall.clientWidth < 700 ? 24 : mode === 'orbit' ? 37 : 36;
+/* The wall is mostly what came out lately: five recent titles, then one older one that many people are watching. */
+const recent = t => (t.year || 0) >= TODAY.getFullYear() - 1 || (t.type === 'series' && age(t) < 400);
+function lately(items) { const a = mix(items.filter(recent)), b = mix(items.filter(t => !recent(t))), out = []; while (a.length || b.length) { out.push(...a.splice(0, 5)); if (b.length) out.push(b.shift()); if (!a.length) out.push(...b.splice(0)); } return out; }
+const perWall = () => endless() ? Infinity : wall.clientWidth < 700 ? 24 : 36;
+const tile = t => `<div class="tile" data-id="${t.id}" style="${tint(t)}"><div class="art">${cover(t, 'portrait', mode)}</div><span class="spine">${esc(t.title)}</span><span class="badge${LOGOS[home(t)] ? ' logo' : ''}${!t.img && look(t).pos === 'bottom' ? ' up' : ''}" aria-hidden="true">${mark(home(t))}</span>
+    <div class="ctx"><h2>${esc(t.title)}</h2>${line(t) ? `<p class="why">${esc(line(t))}</p>` : ''}<p class="syn">${esc(t.synopsis)}</p><p class="meta"><b>${esc(places(t).slice(0, 2).join(', '))}${t.platforms.length > 2 ? ` +${t.platforms.length - 2}` : ''}</b><br>${esc(facts(t))}<br>${esc(t.genres.slice(0, 2).join(', '))}</p><div class="score">${scores(t)}</div><p class="cue">Trailer and details ›</p></div>
+    <button class="hit" tabindex="-1" aria-label="${esc(t.title)}, ${esc(facts(t))}, on ${esc(t.platforms.join(' and '))}"></button>${heart(t, -1)}</div>`;
+const endless = () => mode === 'orbit';
 function buildWall(keepFocus) {
-  const ordered = mix(pool().sort((a, b) => heat(a) - heat(b))), per = perWall(), pages = Math.max(1, Math.ceil(ordered.length / per));
+  const ordered = lately(pool().sort((a, b) => heat(a) - heat(b))), per = perWall(), pages = Math.max(1, Math.ceil(ordered.length / per)); if (endless()) wallPage = 0;
   wallPage = clamp(0, wallPage, pages - 1);
-  let start = wallPage * per; if (pages > 1 && start + per > ordered.length) start = Math.max(0, ordered.length - per);
+  let start = wallPage * per || 0; if (pages > 1 && start + per > ordered.length) start = Math.max(0, ordered.length - per);
   list = ordered.slice(start, start + per);
   $('#pager').hidden = pages < 2; $('#pgn').textContent = `Wall ${wallPage + 1} of ${pages}`; $('[data-pg="-1"]').disabled = !wallPage; $('[data-pg="1"]').disabled = wallPage >= pages - 1;
   if (!keepFocus || !list.some(t => t.id === focus)) focus = list[0]?.id ?? null;
-  field.innerHTML = list.map(t => `<div class="tile" data-id="${t.id}" style="${tint(t)}"><div class="art">${cover(t, 'portrait')}</div><span class="spine">${esc(t.title)}</span><span class="badge${LOGOS[home(t)] ? ' logo' : ''}${!t.img && look(t).pos === 'bottom' ? ' up' : ''}" aria-hidden="true">${mark(home(t))}</span>
-    <div class="ctx"><h2>${esc(t.title)}</h2>${line(t) ? `<p class="why">${esc(line(t))}</p>` : ''}<p class="syn">${esc(t.synopsis)}</p><p class="meta"><b>${esc(places(t).slice(0, 2).join(', '))}${t.platforms.length > 2 ? ` +${t.platforms.length - 2}` : ''}</b><br>${esc(facts(t))}<br>${esc(t.genres.slice(0, 2).join(', '))}</p><div class="score">${scores(t)}</div><p class="cue">Trailer and details ›</p></div>
-    <button class="hit" tabindex="-1" aria-label="${esc(t.title)}, ${esc(facts(t))}, on ${esc(t.platforms.join(' and '))}"></button>${heart(t, -1)}</div>`).join('');
-  els = Object.fromEntries($$('.tile', field).map(e => [e.dataset.id, e])); pos = {}; grid = null; settled = false;
+  field.innerHTML = endless() ? '' : list.map(t => tile(t)).join('');
+  els = Object.fromEntries($$('.tile', field).map(e => [e.dataset.id, e])); pos = {}; grid = null; settled = false; world = null; cells = {};
   const none = $('#none'); none.hidden = !!list.length; if (!list.length) none.innerHTML = '<p>Nothing fits these filters.</p><button class="btn" data-reset>Show everything</button>';
   layout();
 }
@@ -182,9 +194,9 @@ function put(id, x, y, w, h, o = {}) {
   e.classList.toggle('on', !!o.on); e.classList.toggle('far', !!o.far); $('.hit', e).tabIndex = o.on ? 0 : -1; $('.enj', e).tabIndex = o.on ? 0 : -1;
   art.style.width = o.on && !o.ah ? o.art * 100 + '%' : '100%'; if (o.ah) s.setProperty('--ah', o.ah + 'px');
   if (o.on) { // show as much synopsis as fits, never a cut score
-    const cw = o.ah ? Math.max(420, w * .55) : w * (1 - o.art), room = h - (o.ah ? o.ah + 40 : 28); s.setProperty('--cw', cw + 'px'); let n = 9; s.setProperty('--lines', n);
-    const cue = $('.cue', e), kids = [...$('.ctx', e).children], tall = () => kids.reduce((a, c) => a + (c.offsetHeight ? c.offsetHeight + 7 : 0), -7);
-    cue.hidden = true; while (n > 1 && tall() > room) s.setProperty('--lines', --n); cue.hidden = tall() + 26 > room;
+    const cw = o.ah ? Math.max(420, w * .55) : w * (1 - o.art), box = getComputedStyle($('.ctx', e)), room = h - (o.ah || 0) - parseFloat(box.paddingTop) - parseFloat(box.paddingBottom); s.setProperty('--cw', cw + 'px'); let n = 9; s.setProperty('--lines', n);
+    const cue = $('.cue', e), kids = [...$('.ctx', e).children], gap = parseFloat(box.rowGap) || 7, tall = () => kids.reduce((a, c) => a + (c.offsetHeight ? c.offsetHeight + gap : 0), -gap);
+    const h2 = $('h2', e); h2.style.fontSize = ''; cue.hidden = true; while (n > 3 && tall() > room) s.setProperty('--lines', --n); let fs = tall() > room ? parseFloat(getComputedStyle(h2).fontSize) : 0; while (fs > 20 && tall() > room) h2.style.fontSize = (fs -= 2) + 'px'; while (n > 1 && tall() > room) s.setProperty('--lines', --n); cue.hidden = false; cue.hidden = tall() > room;
   }
   pos[id] = { cx: x + w / 2, cy: y + h / 2, w, h, hide: !!o.hide };
 }
@@ -213,29 +225,55 @@ function shuffle() {
   grid = { key, cell }; field.style.height = fits ? '100%' : Math.max(...Object.values(cell).map(q => q.y + q.h)) * ch + 'px';
   list.forEach(t => { const q = cell[t.id]; if (!q) { const p = pos[t.id]; return put(t.id, p ? p.cx - cw / 2 : fx * cw, p ? p.cy - ch / 2 : fy * ch, cw - g, ch - g, { hide: 1, z: 0, scale: .8 }); } put(t.id, q.x * cw + g / 2, q.y * ch + g / 2, q.w * cw - g, q.h * ch - g, { on: t === f, art: c >= 6 ? .42 : .4, z: t === f ? 5 : kin.has(t.id) ? 3 : 1, far: settled && t !== f && !kin.has(t.id) }); });
 }
-/* Orbit: rings by heat. The field moves under you; distance makes covers smaller. */
-const RING = [[0, 0]]; for (let k = 1; k < 6; k++) { let q = 0, r = -k; for (const [dq, dr] of [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]) for (let s = 0; s < k; s++) { RING.push([q, r]); q += dq; r += dr; } }
-function orbit(free) {
-  const W = wall.clientWidth, H = wall.clientHeight, w = clamp(112, Math.min(W / 7, H / 3.1), 270), h = w * 1.5, card = [Math.min(W - 24, Math.max(w * 2.7, 480), 680), Math.min(Math.max(h * 1.15, 300), H - 24)];
-  let ring = 0; while (1 + 3 * ring * (ring + 1) < list.length) ring++;
-  const start = ring ? 1 + 3 * ring * (ring - 1) : 0, outer = list.length - start, at = k => { const [q, r] = RING[k < start || !ring ? k : start + Math.floor((k - start) * 6 * ring / outer)]; return [q * w * 1.08, (r + q / 2) * h * 1.06]; };
-  const fk = list.findIndex(t => t.id === focus), [fx, fy] = at(fk);
-  if (!free) { const e = [Math.max(0, w * 1.08 * ring - W / 2 + w * .7), Math.max(0, h * 1.06 * ring - H / 2 + h * .7)]; cam.x = clamp(-e[0], fx, e[0]); cam.y = clamp(-e[1], fy, e[1]); }
-  const ox = free ? W / 2 : clamp(card[0] / 2 + 12, W / 2 + fx - cam.x, W - card[0] / 2 - 12), oy = free ? H / 2 : clamp(card[1] / 2 + 12, H / 2 + fy - cam.y, H - card[1] / 2 - 12);
-  list.forEach((t, k) => {
-    const [ax, ay] = at(k), vx = ax - (free ? cam.x : fx), vy = ay - (free ? cam.y : fy), d = Math.hypot(vx / w, vy / h);
-    if (!free && k === fk) return put(t.id, ox - card[0] / 2, oy - card[1] / 2, card[0], card[1], { on: 1, art: card[0] < 440 ? .4 : .46, z: 60 });
-    const m = Math.max(Math.abs(vx / w), Math.abs(vy / h)) || 1, push = free ? 0 : 1, sq = 1 - Math.min(.16, d * .035);
-    put(t.id, ox + vx * sq + push * vx / w / m * (card[0] - w) / 2 - w / 2, oy + vy * sq + push * vy / h / m * (card[1] - h) / 2 - h / 2, w, h, { scale: clamp(.62, 1.04 - d * .085, 1), z: 40 - Math.round(d * 4), far: d > 3.4 });
-  });
+/* Orbit: a world without an edge. The biggest titles are in the middle; when they have all gone by, the same world starts again further out.
+   Only the covers near the window exist as elements, so it stays light however far you go. */
+let world = null, cells = {}, here = [0, 0], glideT = 0, settleT = 0;
+const cellAt = (q, r, w, h) => [q * w * 1.05, (r + q / 2) * h * 1.035];
+function makeWorld() {
+  const N = list.length, key = list.map(t => t.id).join(); if (world?.key === key) return world;
+  let b = 1, far = -1; // the step from row to row that keeps two copies of one title furthest apart
+  for (let s = 1; s < Math.max(2, N); s++) { let near = 1e9; for (let r = 0; r <= 26 && near > far; r++) for (const base of [0, 1, -1]) { let q = -((r * s) % N) + base * N; if (q < -N / 2 - 1) q += N; if (!r && !q) continue; const [x, y] = cellAt(q, r, 1, 1.5); near = Math.min(near, x * x + y * y); } if (near > far) { far = near; b = s; } }
+  const mod = (q, r) => (((q + r * b) % N) + N) % N, rank = new Map(), home = [];
+  for (let k = 0; rank.size < N && k < 400; k++) { let q = 0, r = -k; const ring = k ? [] : [[0, 0]]; for (const [dq, dr] of [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]) for (let s = 0; s < k; s++) { ring.push([q, r]); q += dq; r += dr; }
+    for (const c of ring) { const m = mod(...c); if (!rank.has(m)) { rank.set(m, home.length); home.push(c); } } }
+  return world = { key, at: (q, r) => list[rank.get(mod(q, r))], home };
 }
+function orbit(free) {
+  const W = wall.clientWidth, H = wall.clientHeight, w = clamp(112, Math.min(W / 7, H / 3.1), 270), h = w * 1.5, card = [Math.min(W - 24, Math.max(w * 2.7, 480), 680), Math.min(Math.max(h * 1.15, 300), H - 24)], M = makeWorld();
+  if (M.at(...here)?.id !== focus) { const k = Object.keys(cells).find(k => cells[k].t.id === focus); here = k ? cells[k].c : M.home[Math.max(0, list.findIndex(t => t.id === focus))]; }
+  const old = { ...cam }, f = cellAt(...here, w, h); if (!free) { cam.x = f[0]; cam.y = f[1]; }
+  const reachX = W / 2 / .8 + w, reachY = H / 2 / .8 + h, q0 = Math.floor((cam.x - reachX) / (w * 1.05)), q1 = Math.ceil((cam.x + reachX) / (w * 1.05)), want = [];
+  for (let q = q0; q <= q1; q++) { const a = Math.floor((cam.y - reachY) / (h * 1.035) - q / 2), z = Math.ceil((cam.y + reachY) / (h * 1.035) - q / 2); for (let r = a; r <= z; r++) { const [x, y] = cellAt(q, r, w, h), vx = x - cam.x, vy = y - cam.y; want.push({ c: [q, r], vx, vy, d: Math.hypot(vx / w, vy / h) }); } }
+  want.sort((a, b) => a.d - b.d); const next = {}, fresh = [];
+  const place = (key, o, dx = 0, dy = 0) => {
+    const { vx, vy, d } = o, on = !free && key === focus && d < .01; if (on) return put(key, W / 2 - card[0] / 2, H / 2 - card[1] / 2, card[0], card[1], { on: 1, art: card[0] < 440 ? .4 : .46, z: 60 });
+    const sq = 1 - Math.min(.05, d * .01); // the open poster lies on top of its neighbours, so nothing is left empty
+    put(key, W / 2 + (vx + dx) * sq - w / 2, H / 2 + (vy + dy) * sq - h / 2, w, h, { scale: clamp(.93, 1.02 - d * .016, 1), z: 40 - Math.min(30, Math.round(d * 4)), far: !free && d > .01 });
+  };
+  for (const o of want) { const t = M.at(...o.c); if (!t) continue; let key = t.id; if (next[key]) key += '@' + o.c; if (next[key]) continue; next[key] = { ...o, t }; if (!els[key]) fresh.push(key); }
+  for (const k in els) if (!next[k]) { if (els[k].contains(document.activeElement)) wall.focus({ preventScroll: true }); els[k].remove(); delete els[k]; delete pos[k]; }
+  if (fresh.length) { // new covers start where they would have been a moment ago, so they slide in with the rest
+    const box = document.createElement('div'); box.innerHTML = fresh.map(k => tile(next[k].t)).join(''); const made = [...box.children]; made.forEach((e, i) => { e.style.transition = 'none'; els[fresh[i]] = e; field.append(e); });
+    if (!free) { fresh.forEach(k => place(k, { ...next[k], d: Math.max(.02, next[k].d) }, cam.x - old.x, cam.y - old.y)); void field.offsetWidth; } else fresh.forEach(k => place(k, next[k]));
+    made.forEach(e => { void e.offsetWidth; e.style.transition = ''; });
+  }
+  cells = next; for (const k in next) place(k, next[k]);
+}
+/* Let go and it keeps gliding for a moment, then the poster nearest the middle opens. */
+function coast(vx, vy) {
+  cancelAnimationFrame(glideT); wall.classList.add('drag'); let last = performance.now();
+  const step = now => { const dt = Math.min(40, now - last); last = now; cam.x += vx * dt; cam.y += vy * dt; const k = Math.exp(-dt / 260); vx *= k; vy *= k; orbit(true); if (Math.hypot(vx, vy) > .06 && mode === 'orbit' && view === 'wall') glideT = requestAnimationFrame(step); else settle(); };
+  glideT = requestAnimationFrame(step);
+}
+function settle() { cancelAnimationFrame(glideT); clearTimeout(settleT); wall.classList.remove('drag'); if (mode !== 'orbit' || view !== 'wall') return; void field.offsetWidth; const k = Object.keys(cells).reduce((a, b) => !a || cells[b].d < cells[a].d ? b : a, null); if (!k) return; here = cells[k].c; focus = cells[k].t.id; layout(); }
 /* Slats: full-height slices grouped by platform. On a phone the slices lie flat. */
 function slats() {
   const W = wall.clientWidth, H = wall.clientHeight, tall = W < 640, g = 4; low = !tall && H < 460; wall.classList.toggle('tall', tall); wall.classList.toggle('low', low); wall.classList.toggle('fit', !tall);
-  const L = [...list].sort((a, b) => PLATS.indexOf(home(a)) - PLATS.indexOf(home(b)) || heat(a) - heat(b)), k = L.findIndex(t => t.id === focus), s = tall ? 68 : clamp(56, W / 20, 104), open = tall ? 330 : clamp(420, H * 1.12, W - s * 4);
+  const L = [...list].sort((a, b) => PLATS.indexOf(home(a)) - PLATS.indexOf(home(b)) || heat(a) - heat(b)), k = L.findIndex(t => t.id === focus), F = L[k], s = tall ? 68 : clamp(56, W / 20, 104), open = tall ? 330 : clamp(420, H * 1.12, W - s * 4);
   let at = 0; const xs = L.map((t, j) => { const o = at; at += (j === k ? open : s) + g + (L[j + 1] && home(L[j + 1]) !== home(t) ? 14 : 0); return o; }), off = tall ? 0 : at <= W ? (W - at) / 2 : clamp(W - at, W / 2 - xs[k] - open / 2, 0);
   if (tall) field.style.height = at + 'px';
   L.forEach((t, j) => { const size = j === k ? open : s; tall ? put(t.id, 0, xs[j], W, size, { on: j === k, art: .42 }) : put(t.id, xs[j] + off, 0, size, H, { on: j === k, art: .42, ah: j === k && !low ? Math.max(H * .5, H - 400) : 0, z: j === k ? 5 : 1 }); });
+  if (F?.img?.backdrop && !$('.bd', els[F.id])) $('.art', els[F.id]).insertAdjacentHTML('beforeend', `<img class="bd" src="${esc(sized(F.img.backdrop, 1280))}" alt="" decoding="async" onerror="this.remove()">`);
 }
 function setFocus(id, byKey) {
   if (!id || (id === focus && !byKey)) return;
@@ -245,24 +283,25 @@ function setFocus(id, byKey) {
 }
 let hoverT = 0, moved = false, down = null, wheelAt = 0;
 wall.addEventListener('pointermove', e => {
-  if (down) { const dx = e.clientX - down.x, dy = e.clientY - down.y; if (!moved && Math.hypot(dx, dy) < 7) return; if (!moved) { moved = true; wall.classList.add('drag'); try { wall.setPointerCapture(e.pointerId); } catch {} } cam.x = down.cx - dx; cam.y = down.cy - dy; return orbit(true); }
+  if (down) { const dx = e.clientX - down.x, dy = e.clientY - down.y; if (!moved && Math.hypot(dx, dy) < 7) return; if (!moved) { moved = true; wall.classList.add('drag'); try { wall.setPointerCapture(e.pointerId); } catch {} } const now = performance.now(), gap = Math.max(8, now - down.t); down.vx = .7 * (down.lx - e.clientX) / gap + .3 * down.vx; down.vy = .7 * (down.ly - e.clientY) / gap + .3 * down.vy; down.lx = e.clientX; down.ly = e.clientY; down.t = now; cam.x = down.cx - dx; cam.y = down.cy - dy; if (!down.raf) down.raf = requestAnimationFrame(() => { if (down) { down.raf = 0; orbit(true); } }); return; }
   if (e.pointerType !== 'mouse' || mode === 'orbit') return;
   const t = e.target.closest('.tile'); clearTimeout(hoverT);
   if (t && t.dataset.id !== focus) hoverT = setTimeout(() => { if (performance.now() > busy) setFocus(t.dataset.id); else hoverT = setTimeout(() => t.matches(':hover') && setFocus(t.dataset.id), 300); }, 130);
 });
 wall.addEventListener('pointerleave', () => clearTimeout(hoverT));
-wall.addEventListener('pointerdown', e => { moved = false; if (mode === 'orbit' && list.length && e.button === 0 && !e.target.closest('.enj')) down = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; });
-const up = () => { if (!down) return; down = null; wall.classList.remove('drag'); if (!moved) return; const X = wall.clientWidth / 2, Y = wall.clientHeight / 2; focus = list.reduce((b, t) => { const q = pos[t.id], d = Math.hypot(q.cx - X, q.cy - Y); return !b || d < b.d ? { d, id: t.id } : b; }, null).id; layout(); };
+wall.addEventListener('pointerdown', e => { moved = false; if (mode === 'orbit' && list.length && e.button === 0 && !e.target.closest('.enj')) { cancelAnimationFrame(glideT); clearTimeout(settleT); down = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, lx: e.clientX, ly: e.clientY, vx: 0, vy: 0, t: performance.now(), raf: 0 }; } });
+const up = () => { if (!down) return; const d = down; down = null; if (!moved) { if (wall.classList.contains('drag')) settle(); return; } const still = performance.now() - d.t > 90, v = Math.hypot(d.vx, d.vy), cap = v > 3 ? 3 / v : 1; !still && v > .12 && !matchMedia('(prefers-reduced-motion:reduce)').matches ? coast(d.vx * cap, d.vy * cap) : (orbit(true), settle()); };
 addEventListener('pointerup', up); addEventListener('pointercancel', up);
 wall.addEventListener('click', e => {
   if (moved) { moved = false; return; }
   const h = e.target.closest('[data-enj]'); if (h) return enjoy(h.dataset.enj, h);
   if (e.target.closest('[data-reset]')) return resetFilters();
-  const t = e.target.closest('.tile'); if (!t) return; clearTimeout(hoverT); t.dataset.id === focus ? openSheet(focus) : setFocus(t.dataset.id, true);
+  const t = e.target.closest('.tile'); if (!t) return; clearTimeout(hoverT); if (endless()) { const k = Object.keys(els).find(k => els[k] === t); if (k && cells[k] && cells[k].d > .01) { here = cells[k].c; focus = null; return setFocus(cells[k].t.id, true); } } t.dataset.id === focus ? openSheet(focus) : setFocus(t.dataset.id, true);
 });
-wall.addEventListener('wheel', e => { if (e.ctrlKey || mode === 'shuffle' || wall.classList.contains('tall')) return; e.preventDefault(); if (performance.now() < wheelAt) return; wheelAt = performance.now() + 260; const side = Math.abs(e.deltaX) > Math.abs(e.deltaY); stepWall(side ? Math.sign(e.deltaX) : mode === 'slats' ? Math.sign(e.deltaY) : 0, side || mode === 'slats' ? 0 : Math.sign(e.deltaY)); }, { passive: false });
+wall.addEventListener('wheel', e => { if (e.ctrlKey || mode === 'shuffle' || wall.classList.contains('tall')) return; e.preventDefault(); if (endless()) { cancelAnimationFrame(glideT); wall.classList.add('drag'); const u = e.deltaMode ? 32 : 1; cam.x += (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * u; cam.y += (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * u; orbit(true); clearTimeout(settleT); settleT = setTimeout(settle, 190); return; } if (performance.now() < wheelAt) return; wheelAt = performance.now() + 260; const side = Math.abs(e.deltaX) > Math.abs(e.deltaY); stepWall(side ? Math.sign(e.deltaX) : mode === 'slats' ? Math.sign(e.deltaY) : 0, side || mode === 'slats' ? 0 : Math.sign(e.deltaY)); }, { passive: false });
 function stepWall(dx, dy) {
   const p = pos[focus]; if (!p) return false; let b = null;
+  if (endless()) { const o = cells[focus]; if (!o) return false; for (const k in cells) { if (k === focus) continue; const c = cells[k], vx = c.vx - o.vx, vy = c.vy - o.vy, along = vx * dx + vy * dy; if (along < 20) continue; const s = along + (Math.abs(vx * dy) + Math.abs(vy * dx)) * 1.4; if (!b || s < b.s) b = { s, c }; } if (b) { here = b.c.c; focus = null; setFocus(b.c.t.id, true); } return !!b; }
   for (const t of list) { const q = pos[t.id]; if (t.id === focus || !q || q.hide) continue; const vx = q.cx - p.cx, vy = q.cy - p.cy, along = vx * dx + vy * dy; if (along < (dx ? p.w : p.h) / 2) continue; // must be past the edge of the open card
     const s = along + (Math.abs(vx * dy) + Math.abs(vy * dx)) * 2.2; if (!b || s < b.s) b = { s, id: t.id }; }
   if (b) setFocus(b.id, true); return !!b;
@@ -270,7 +309,7 @@ function stepWall(dx, dy) {
 $('#pickMe').onclick = () => { setView('decide'); decide(); };
 $('#modes').onclick = e => { const b = e.target.closest('[data-m]'); if (b) setMode(b.dataset.m); };
 $('#pager').onclick = e => { const b = e.target.closest('[data-pg]'); if (b) { wallPage += +b.dataset.pg; buildWall(); if (b.disabled) $('[data-pg]:not(:disabled)')?.focus(); } };
-function setMode(m) { mode = m; store.set('affiche.mode', m); $$('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); $('#hint').textContent = MODES[m][1]; if (view === 'wall') { buildWall(true); wall.scrollTop = 0; if (wall.classList.contains('tall') && pos[focus]) wall.scrollTop = pos[focus].cy - 220; } }
+function setMode(m) { cancelAnimationFrame(glideT); clearTimeout(settleT); wall.classList.remove('drag'); mode = m; store.set('affiche.mode', m); $$('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); $('#hint').textContent = MODES[m][1]; if (view === 'wall') { buildWall(true); wall.scrollTop = 0; if (wall.classList.contains('tall') && pos[focus]) wall.scrollTop = pos[focus].cy - 220; } }
 
 /* ---------- rows of landscape covers ---------- */
 const panel = (t, why, n, on) => { const at = on || home(t);
@@ -287,7 +326,7 @@ function drawLists() {
   const P = pool(), hot = (a, b) => heat(a) - heat(b), newest = (a, b) => (b.released || '').localeCompare(a.released || ''), h = (forYou(P, 5)[0] || mix([...P].sort(hot))[0]);
   if (!h) { page.innerHTML = '<div class="lead"><h2>Nothing fits</h2><p>These filters leave no titles.</p><p style="margin-top:16px"><button class="btn" data-reset>Show everything</button></p></div>'; return; }
   const used = PLATS.filter(p => !F.plats.length || F.plats.includes(p));
-  page.innerHTML = `<section class="hero" style="${tint(h)}">${cover(h, 'landscape')}<div class="in"><h2>${esc(h.title)}</h2><p class="why">${esc((taste().n && because(h)) || line(h))}</p><p class="syn">${esc(h.synopsis)}</p><div class="acts"><button class="btn" data-open="${h.id}">See details</button><button class="btn two" data-go="decide">Pick something for me</button></div></div></section>`
+  page.innerHTML = `<section class="hero" style="${tint(h)}">${cover(h, 'landscape')}<div class="in">${heading(h)}<p class="why">${esc((taste().n && because(h)) || line(h))}</p><p class="syn">${esc(h.synopsis)}</p><div class="acts"><button class="btn" data-open="${h.id}">See details</button><button class="btn two" data-go="decide">Pick something for me</button></div></div></section>`
     + laterRow() + (taste().n ? youRow() : '') + row('Films just added', P.filter(t => t.type === 'film' && isNew(t)).sort(newest).slice(0, 18), { note: 'Arrived in the last two months' }) + row('Series just added', P.filter(t => t.type === 'series' && isNew(t)).sort(newest).slice(0, 18), { note: 'New ones and new seasons' }) + (taste().n ? '' : youRow())
     + [['Laugh', 'When you need a laugh'], ['Edge of your seat', 'Edge of your seat'], ['Easy watch', 'Easy to watch'], ['Feel something', 'Feel something'], ['Make me think', 'Something to think about'], ['Family', 'For the whole family']].map(([m, n]) => row(n, P.filter(t => t.moods.includes(m)).sort(hot).slice(0, 18))).join('')
     + used.map(p => { const tp = tops(p, P), seen = new Set(tp.flatMap(o => o.x)); return tp.map(o => row(`${NAME[o.l]}${p} in France`, o.x, { note: `Ranking by ${o.at(o.x[0]).source}${F.good && T.some(t => o.at(t) && weak(t)) ? ', weak titles skipped' : ''}`, num: t => o.at(t).pos, on: p })).join('') + row(tp.length ? `More on ${p}` : `On ${p}`, P.filter(t => t.platforms.includes(p) && !seen.has(t)).sort(hot).slice(0, 16), { on: p }); }).join('')
@@ -296,15 +335,16 @@ function drawLists() {
     + row('You may have missed', P.filter(t => best(t) > 10 && !isNew(t) && quality(t) >= 84).sort((a, b) => quality(b) - quality(a)).slice(0, 18), { note: 'Older, excellent, and not in any Top 10' });
 }
 /* ---------- coming: a calendar, day by day ---------- */
-const nextUp = () => U.filter(t => (F.type === 'all' || t.type === F.type) && (F.mood === 'any' || t.moods.includes(F.mood)) && (!F.plats.length || t.platforms.some(p => F.plats.includes(p))) && !(t.key in nope));
+const older = t => t.type === 'film' && t.year && t.year < +t.date.slice(0, 4) - 1; // a film that has already been out for a while
+const nextUp = all => U.filter(t => (all || !F.fresh || !older(t)) && (F.type === 'all' || t.type === F.type) && (F.mood === 'any' || t.moods.includes(F.mood)) && (!F.plats.length || t.platforms.some(p => F.plats.includes(p))) && !(t.key in nope));
 const back = t => t.season > 1 && slug(t.title) in likes;
 function drawComing() {
-  const L = nextUp(), days = [...new Set(L.map(t => t.date))], D0 = new Date(), fmt = (d, o) => new Date(d + 'T12:00').toLocaleDateString('en-GB', o);
+  const L = nextUp(), rest = nextUp(true).filter(older).length, days = [...new Set(L.map(t => t.date))], D0 = new Date(), fmt = (d, o) => new Date(d + 'T12:00').toLocaleDateString('en-GB', o);
   if (!L.length) { page.innerHTML = `<div class="lead"><h2>Coming soon</h2><p>${U.length ? 'Nothing announced fits your filters.' : 'No dates yet. They arrive with the next update.'}</p>${U.length ? '<p style="margin-top:16px"><button class="btn" data-reset>Show everything</button></p>' : ''}</div>`; return; }
   const strip = []; for (let i = 1; i <= 35; i++) strip.push(ymd(new Date(D0.getFullYear(), D0.getMonth(), D0.getDate() + i)));
   const far = [...new Set(days.filter(d => d > strip.at(-1)).map(d => d.slice(0, 7)))]; let month = '';
   const chips = strip.map(d => { const n = L.filter(t => t.date === d).length, m = d.slice(0, 7) !== month ? fmt(d, { month: 'short' }) : ''; month = d.slice(0, 7); return `<button data-day="${d}" ${n ? '' : 'disabled'} aria-label="${longDate(d)}, ${n} title${n === 1 ? '' : 's'}"><small>${m || fmt(d, { weekday: 'short' })}</small><b>${+d.slice(8)}</b><i>${n ? '<u></u>'.repeat(Math.min(n, 3)) : ''}</i></button>`; }).join('') + far.map(m => `<button data-day="${days.find(d => d > strip.at(-1) && d.startsWith(m))}" class="mon"><b>${fmt(m + '-01', { month: 'long' })}</b></button>`).join('');
-  page.innerHTML = `<div class="lead"><h2>Coming soon</h2><p>What reaches ${F.plats.length ? 'your platforms' : 'the platforms'} in France, day by day. Save a title and it waits for you in Lists.</p></div><div class="strip" role="group" aria-label="Go to a day">${chips}</div>`
+  page.innerHTML = `<div class="lead"><h2>Coming soon</h2><p>What reaches ${F.plats.length ? 'your platforms' : 'the platforms'} in France, day by day. Save a title and it waits for you in Lists.</p>${rest ? `<div class="opts" role="group" aria-label="Which arrivals"><button data-fresh="1" aria-pressed="${F.fresh}">New releases</button><button data-fresh="0" aria-pressed="${!F.fresh}">Library additions too</button></div>` : ''}</div><div class="strip" role="group" aria-label="Go to a day">${chips}</div>`
     + days.map(d => { const n = daysTo(d); return `<section class="day" id="d${d}"><h3><b>${+d.slice(8)}</b><span>${n === 1 ? 'Tomorrow' : fmt(d, { weekday: 'long' })}</span><span>${fmt(d, { month: 'long' })}</span></h3><div class="soons">${L.filter(t => t.date === d).map(t => `<div class="soon${t.key in later ? ' kept' : ''}" data-id="${t.id}" style="${tint(t)}"><div class="art">${cover(t, 'landscape')}</div><div class="chips">${t.platforms.map(p => `<span${LOGOS[p] ? ' class="logo"' : ''}>${LOGOS[p] ? mark(p) : esc(p)}</span>`).join('')}</div><button class="hit" data-open="${t.id}" aria-label="${esc(t.title)}, ${esc(facts(t))}, on ${esc(t.platforms.join(' and '))}, ${longDate(d)}"></button><p><b>${esc(t.title)}</b><span>${esc(facts(t))}</span>${back(t) ? '<em>Back, and you enjoyed it</em>' : ''}</p><span class="sv" aria-hidden="true">Saved</span></div>`).join('')}</div></section>`; }).join('')
     + `<p class="lead fine">Dates announced for France${INFO.auto ? '' : `, read ${esc(INFO.checked || '')}`}. Platforms sometimes move them.</p>`;
 }
@@ -334,6 +374,7 @@ page.addEventListener('click', e => {
   if (b.classList.contains('hit')) { const p = b.closest('[data-id]'), t = by.get(p.dataset.id); if (t.starter) return enjoy(t.id, b); return e.detail === 0 || wasOpen === p || !p.classList.contains('pan') ? openSheet(t.id) : openIn(p); }
   if (d.q) { D[d.q] = d.a; store.set('affiche.decide', D); $$(`[data-q="${d.q}"]`).forEach(x => x.setAttribute('aria-pressed', x === b)); return fan(); }
   if (d.day) { const x = $('#d' + d.day); if (x) { const st = $('.strip', page); page.scrollTo({ top: page.scrollTop + x.getBoundingClientRect().top - page.getBoundingClientRect().top - st.offsetHeight, behavior: glide() }); $('.hit', x)?.focus({ preventScroll: true }); } return; }
+  if (d.fresh) { F.fresh = d.fresh === '1'; store.set('affiche.filters', F); drawFilters(); refresh(); $(`[data-fresh="${d.fresh}"]`, page)?.focus({ preventScroll: true }); return; }
   if (d.later) return saveLater(d.later); if ('pick' in d) return decide(); if ('again' in d) return hold(() => drawDecide(true));
 });
 
@@ -368,7 +409,7 @@ const startLine = t => `Start now and ${t.type === 'series' ? 'one episode ends'
 function showPick(fresh) {
   const t = by.get(current.id); if (!t) return drawDecide(true);
   const why = [t.key in later && 'You saved it for later', taste().n && because(t), rankLine(t), t.rt >= 80 && `${t.rt}% of critics on Rotten Tomatoes liked it`, t.rt == null && t.imdb >= 7.4 && `${t.imdb} on IMDb`, isNew(t) && (t.live ? 'Just released' : `New on ${t.platforms[0]}`)].filter(Boolean).slice(0, 3);
-  page.innerHTML = `<section class="pick" style="${tint(t)}">${cover(t, 'landscape').replace(/<\/div>$/, '</div>')}<div class="in">${current.loose ? `<p>${current.loose}</p>` : ''}<h2 id="pk"${t.title.length > 26 ? ' class="long"' : ''}>${esc(t.title)}</h2><p>${esc(facts(t))}, on ${esc(t.platforms.join(' or '))}</p><p class="syn">${esc(t.synopsis)}</p>${endsAt(t) ? `<p class="ends">${startLine(t)}</p>` : ''}<div class="because">${why.map(w => `<span>${esc(w)}</span>`).join('')}</div><div class="acts">${watch(t)}<button class="btn two" data-open="${t.id}">Trailer and details</button><button class="btn two" data-pick aria-describedby="pk">Something else</button>${laterBtn(t)}<button class="btn two" data-again>Change my answers</button></div></div></section>`;
+  page.innerHTML = `<section class="pick" style="${tint(t)}">${cover(t, 'landscape').replace(/<\/div>$/, '</div>')}<div class="in">${current.loose ? `<p>${current.loose}</p>` : ''}${t.img?.logo ? heading(t, ' id="pk"') : `<h2 id="pk"${t.title.length > 26 ? ' class="long"' : ''}>${esc(t.title)}</h2>`}<p>${esc(facts(t))}, on ${esc(t.platforms.join(' or '))}</p><p class="syn">${esc(t.synopsis)}</p>${endsAt(t) ? `<p class="ends">${startLine(t)}</p>` : ''}<div class="because">${why.map(w => `<span>${esc(w)}</span>`).join('')}</div><div class="acts">${watch(t)}<button class="btn two" data-open="${t.id}">Trailer and details</button><button class="btn two" data-pick aria-describedby="pk">Something else</button>${laterBtn(t)}<button class="btn two" data-again>Change my answers</button></div></div></section>`;
   page.scrollTop = 0; if (fresh) $('[data-pick]', page).focus({ preventScroll: true });
 }
 
@@ -388,7 +429,7 @@ function drawSheet(t) {
   const like = pool().filter(x => x !== t).map(x => [kinship(t, x) + (quality(x) - 70) / 80, x]).sort((a, b) => b[0] - a[0]).slice(0, 6).map(x => x[1]);
   const dl = [['On', t.platforms.join(', ')], ['Ranking', t.ranks.filter(r => !/TMDB/.test(r.source)).sort((a, b) => a.pos - b.pos).slice(0, 2).map(r => `Number ${r.pos} on ${r.platform} (${r.source})`).join('; ')], [t.live ? 'Released' : 'Arrived', t.released && new Date(t.released + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })], ['Genre', t.genres.join(', ')], ['In French', t.title_fr], ['Directed by', t.director], ['Created by', Array.isArray(t.creators) ? t.creators.join(', ') : t.creators], ['With', t.cast?.slice?.(0, 4).map(c => c.name || c).join(', ')]].filter(x => x[1]);
   sheet.dataset.id = t.id; sheet.style.cssText = tint(t);
-  sheet.innerHTML = `<button class="close" data-x>Back</button><div class="in"><div class="art">${cover(t, 'portrait')}</div><div class="txt"><h2>${esc(t.title)}</h2><p>${esc(facts(t))}</p>${(taste().n && because(t)) || line(t) ? `<p class="why">${esc((taste().n && !liked(t) && because(t)) || line(t))}</p>` : ''}<p class="syn">${esc(t.synopsis)}</p>${ahead ? `<p class="ends">On ${esc(t.platforms.join(' and '))} <b>${longDate(t.date)}</b></p>` : `<div class="big">${scores(t)}</div>`}${!ahead && endsAt(t) ? `<p class="ends">${startLine(t)}</p>` : ''}
+  sheet.innerHTML = `<button class="close" data-x>Back</button><div class="in"><div class="art">${cover(t, 'portrait')}</div><div class="txt">${heading(t)}<p>${esc(facts(t))}</p>${(taste().n && because(t)) || line(t) ? `<p class="why">${esc((taste().n && !liked(t) && because(t)) || line(t))}</p>` : ''}<p class="syn">${esc(t.synopsis)}</p>${ahead ? `<p class="ends">On ${esc(t.platforms.join(' and '))} <b>${longDate(t.date)}</b></p>` : `<div class="big">${scores(t)}</div>`}${!ahead && endsAt(t) ? `<p class="ends">${startLine(t)}</p>` : ''}
     <div class="acts">${ahead ? laterBtn(t).replace('btn two', 'btn') : watch(t)}<a class="btn two" href="${esc(yt)}" target="_blank" rel="noopener" data-yt="${esc(t.trailerKey || '')}">Watch the trailer</a>${ahead && !(t.year && t.year < 2026 && !(t.season > 1)) ? '' : `<button class="btn two act" data-enj="${t.id}" aria-pressed="${liked(t)}">${BRAND.icon}<span>${liked(t) ? 'Enjoyed' : 'I enjoyed this'}</span></button>`}${ahead ? '' : laterBtn(t)}<button class="btn two" data-copy>Copy title</button><button class="btn two" data-no>Not for me</button></div>
     <dl>${dl.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${live ? '<p style="color:#bdbdbd;font-size:14px">Streaming availability by JustWatch.</p>' : ''}<p>${links.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" style="display:inline-block;padding:9px 18px 9px 0">${n}</a>`).join('')}</p>
     ${like.length ? `<h3 style="font-size:20px;margin-top:6px">In the same spirit</h3><div class="like">${like.map(x => `<div style="${tint(x)}">${cover(x, 'portrait')}<button class="hit" data-open="${x.id}" aria-label="${esc(x.title)}"></button></div>`).join('')}</div>` : ''}</div></div>`;
@@ -424,7 +465,7 @@ function drawAbout() {
   $('#about').innerHTML = `<div class="panel" style="min-height:100%;width:min(640px,100%)"><button class="close" data-x>Close</button><h2>About Affiche</h2>
     <p>${INFO.auto && !live ? `This page refreshes itself twice a day, for France. Last time: ${esc(INFO.checked)}. ${esc(INFO.ranks)}` : live ? 'You are seeing live data and official posters.' : `Rankings, new arrivals and scores were read from ${esc(INFO.sources || 'public pages')} on ${esc(INFO.checked || '')}, for France. ${esc(INFO.ranks || '')}${HOSTED ? ' This page is not allowed to load pictures from other sites, so the covers are original stand-ins.' : ''}`}</p>
     ${INFO.auto ? '' : HOSTED ? '<p style="margin-top:14px">The version for your own computer shows official posters, plays trailers and refreshes itself. It needs a free TMDB key.</p>' : `<fieldset class="q" style="margin-top:24px"><legend>Official posters and live data</legend><label for="kT">Your TMDB key</label><input class="fld" id="kT" type="password" autocomplete="off" value="${esc(c.key || '')}"><label for="kO">OMDb key, for Rotten Tomatoes scores (optional)</label><input class="fld" id="kO" type="password" autocomplete="off" value="${esc(c.omdb || '')}"><div class="acts"><button class="btn" data-save>Save and load</button>${c.key ? '<button class="btn two" data-forget>Forget the keys</button>' : ''}</div><p id="kM" role="status" style="margin-top:10px"></p><p style="color:#bdbdbd;font-size:15px;margin-top:8px">The keys stay in this browser and are only sent to TMDB and OMDb.</p></fieldset>`}
-    <p style="margin-top:22px;color:#bdbdbd;font-size:15px">This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability by JustWatch.</p>${HOSTED ? '' : '<p style="margin-top:12px"><a href="https://www.themoviedb.org" target="_blank" rel="noopener"><img id="tmdbLogo" alt="TMDB" height="18" onerror="this.remove()" src="https://www.themoviedb.org/assets/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg"></a></p>'}
+    <p style="margin-top:22px;color:#bdbdbd;font-size:15px">This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability by JustWatch. Rotten Tomatoes scores for most films come from Wikidata.</p>${HOSTED ? '' : '<p style="margin-top:12px"><a href="https://www.themoviedb.org" target="_blank" rel="noopener"><img id="tmdbLogo" alt="TMDB" height="18" onerror="this.remove()" src="https://www.themoviedb.org/assets/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg"></a></p>'}
     <h2 style="margin-top:44px">Logo</h2><p>White with one colour, no background. Press a round icon to see the logo change when you enjoyed something.</p><div class="opts" style="margin-top:16px" role="group" aria-label="Accent colour">${Object.entries(COLOURS).map(([n, c]) => `<button data-colour="${n}" aria-pressed="${getComputedStyle(document.documentElement).getPropertyValue('--on').trim() === c}"><i class="dot" style="background:${c}"></i>${n}</button>`).join('')}</div><ul class="marks">${BRANDS.map((b, i) => `<li><div class="wordm">${b.word}</div><div class="try"><button class="enj" data-try aria-pressed="false" aria-label="Try the icon">${b.icon}</button><span>${esc(b.idea)}</span></div><button class="btn ${b === BRAND ? '' : 'two'}" data-brand="${b.id}" style="align-self:flex-start">${b === BRAND ? 'In use' : 'Use this one'}</button></li>`).join('')}</ul></div>`;
 }
 $('#src').onclick = e => { if (e.target.closest('[data-about]')) { drawAbout(); $('#about').showModal(); } };
@@ -477,7 +518,7 @@ let stale = false;
 const renew = () => { if ($$('dialog').some(d => d.open)) stale = true; else refresh(); }; // new data: now, or as soon as the open panel closes
 $$('dialog').forEach(d => d.addEventListener('close', () => { if (stale && scope() === document.body) { stale = false; refresh(); } }));
 function refresh() { hold(() => { openPan = null; if (view === 'wall') buildWall(true); else if (view === 'lists') drawLists(); else if (view === 'decide') drawDecide(); else if (view === 'coming') drawComing(); else drawEnjoyed(); }); }
-function resetFilters() { F = { type: 'all', mood: 'any', plats: [], good: false }; store.set('affiche.filters', F); drawFilters(); refresh(); source(); }
+function resetFilters() { F = { type: 'all', mood: 'any', plats: [], good: false, fresh: false }; store.set('affiche.filters', F); drawFilters(); refresh(); source(); }
 $('nav').onclick = e => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); };
 $('#brand').onclick = () => { wallPage = 0; setView('wall'); };
 const fromHash = () => { const h = location.hash.slice(1); return h === 'pins' ? 'enjoyed' : VIEWS.includes(h) ? h : 'wall'; };
@@ -506,7 +547,7 @@ addEventListener('keydown', e => {
 
 /* Left alone on the wall, Affiche wanders from poster to poster, like a lobby screen. Any touch stops it. */
 let idleT = 0, wander = 0;
-const awake = () => { clearTimeout(idleT); clearInterval(wander); wander = 0; idleT = setTimeout(() => { if (LITE || matchMedia('(prefers-reduced-motion:reduce)').matches) return; wander = setInterval(() => { if (view !== 'wall' || document.hidden || $$('dialog').some(d => d.open) || list.length < 4) return; const o = list.filter(t => t.id !== focus && !pos[t.id]?.hide); setFocus(o[Math.floor(Math.random() * o.length)].id); }, 7000); }, 45000); };
+const awake = () => { clearTimeout(idleT); clearInterval(wander); wander = 0; idleT = setTimeout(() => { if (LITE || matchMedia('(prefers-reduced-motion:reduce)').matches) return; wander = setInterval(() => { if (view !== 'wall' || document.hidden || $$('dialog').some(d => d.open) || list.length < 4) return; const o = list.filter(t => t.id !== focus && pos[t.id] && !pos[t.id].hide); if (!o.length) return; setFocus(o[Math.floor(Math.random() * o.length)].id); }, 7000); }, 45000); };
 ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(n => addEventListener(n, awake, { passive: true })); awake();
 
 /* ---------- start ---------- */
