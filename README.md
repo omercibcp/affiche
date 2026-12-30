@@ -1,0 +1,27 @@
+# Affiche
+
+A wall of films and series for people who don't know what to watch. It refreshes itself twice a day.
+
+## Set it up (once, about 15 minutes)
+
+1. **Get a free TMDB key.** Create an account on https://www.themoviedb.org, open Settings, then API, and ask for a key for personal use. Copy the "API Key" (32 characters).
+2. **Create the project.** On GitHub, create a new public repository called `affiche` and upload everything in this folder, including the hidden `.github` folder.
+3. **Turn the website on.** In the repository: Settings, Pages, Source: **GitHub Actions**.
+4. **Add the key.** Settings, Secrets and variables, Actions, New repository secret. Name: `TMDB_KEY`. Paste the key there and nowhere else.
+5. **Start it.** Actions, Update Affiche, Run workflow. A few minutes later the site is at `https://YOUR-NAME.github.io/affiche/`.
+
+Optional: a free OMDb key (https://www.omdbapi.com/apikey.aspx), saved the same way as `OMDB_KEY`, adds Rotten Tomatoes and IMDb scores.
+
+## What the robot does
+
+- Runs at about 4:23 and 16:23, Paris time (GitHub can start it late).
+- Reads what is on each platform in France, official posters and trailers from TMDB.
+- Reads Netflix's own Top 10 for France from its public page. If that page changes, it falls back to popularity.
+- Reads release dates and adds them to the ones in `app/coming.js`.
+- If the result looks wrong, it stops and the site keeps the last good version. GitHub emails you.
+
+## Good to know
+
+- The key stays on GitHub. It is never in the website.
+- Favourites and saved titles stay in each browser.
+- TMDB is free for non-commercial use. The credit in About must stay.
