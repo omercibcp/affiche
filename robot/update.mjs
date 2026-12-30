@@ -86,6 +86,7 @@ if (omdb) {
 const on = new Set(T.flatMap(t => t.platforms)); say(`${T.length} titles on ${[...on].join(', ')}. ${official} from Netflix's own Top 10. ${C.length} coming. ${T.filter(t => t.rt != null).length} with a Rotten Tomatoes score.`);
 if (T.length < MIN || on.size < 4) throw new Error(`Only ${T.length} titles on ${on.size} platforms: that cannot be right, so nothing was changed.`);
 
+const logos = await Live.logos().catch(() => ({})); say(`Logos: ${Object.keys(logos).join(', ') || 'none, so names in letters'}.`);
 const S = await list('starters.js', 'STARTERS');
 await pool(S, 6, async s => { const r = (await Live.search(s.title)).find(x => x.type === s.type && Math.abs((x.year || 0) - s.year) < 2); if (r?.img) { s.img = r.img; s.tmdb = r.tmdb; } });
 
@@ -94,7 +95,7 @@ const slim = t => { const o = {}; for (const k of ['id', 'title', 'title_fr', 't
   if (t.trailerKey) o.links = { ...o.links, trailer: 'https://www.youtube.com/watch?v=' + t.trailerKey }; return o; };
 const lines = (name, items) => `const ${name} = [\n${items.map(x => JSON.stringify(x).replace(/</g, '\\u003c')).join(',\n')}\n];\n`;
 const nice = today.toLocaleString('en-GB', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-const meta = { auto: true, at: today.toISOString(), checked: nice, sources: 'TMDB, JustWatch and Netflix', ranks: official ? 'The Netflix Top 10 is Netflix’s own weekly list for France. On the other platforms, titles are sorted by popularity on TMDB.' : 'Titles are sorted by popularity on TMDB.' };
+const meta = { auto: true, logos, at: today.toISOString(), checked: nice, sources: 'TMDB, JustWatch and Netflix', ranks: official ? 'The Netflix Top 10 is Netflix’s own weekly list for France. On the other platforms, titles are sorted by popularity on TMDB.' : 'Titles are sorted by popularity on TMDB.' };
 await fs.writeFile(path.join(dist, 'data.js'), `const META = ${JSON.stringify(meta)};\n` + lines('DATA', T.map(slim)));
 await fs.writeFile(path.join(dist, 'coming.js'), lines('COMING', C.map(slim)));
 await fs.writeFile(path.join(dist, 'starters.js'), lines('STARTERS', S));
