@@ -21,8 +21,9 @@ const SHORT = { 'Prime Video': 'Prime', 'HBO Max': 'HBO', 'Apple TV': 'Apple' };
 const age = t => t.released ? (TODAY - new Date(t.released + 'T12:00')) / DAY : 9999;
 const isNew = t => age(t) < 62 && age(t) > -1;
 const best = t => Math.min(99, ...(t.ranks || []).map(r => r.pos));
-const weak = t => t.rt != null ? t.rt < 60 : t.imdb != null ? t.imdb < 6.2 : t.tmdb ? t.tmdb.votes > 40 && t.tmdb.score < 6 : false;
-const quality = t => t.rt ?? (t.imdb != null ? t.imdb * 10 + 8 : t.tmdb ? t.tmdb.score * 10 + 4 : 66);
+const fair = t => (t.tmdb.score * t.tmdb.votes + 6.4 * 120) / (t.tmdb.votes + 120); // a 9.0 from ten people is not a 9.0
+const weak = t => t.rt != null ? t.rt < 60 : t.imdb != null ? t.imdb < 6.2 : t.tmdb ? t.tmdb.votes > 7 && t.tmdb.score < 6 : false;
+const quality = t => t.rt ?? (t.imdb != null ? t.imdb * 10 + 8 : t.tmdb ? fair(t) * 10 + 4 : 66);
 /* Heat: high in a Top 10, recently arrived, well reviewed. Lower is hotter. */
 const REACH = { 'Netflix': 0, 'Prime Video': .6, 'Disney+': 1, 'HBO Max': 1.2, 'Apple TV': 2, 'Paramount+': 2.6, 'Canal+': 2.6, 'Arte': 4 }; // more people have the first ones
 const heat = t => Math.min(best(t), 26) + Math.min(5, ...t.platforms.map(p => REACH[p] ?? 3)) - (isNew(t) ? 5 : 0) - (quality(t) - 70) / 14;
