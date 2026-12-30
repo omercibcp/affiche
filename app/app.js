@@ -1,0 +1,528 @@
+/* Affiche. One code base, two places to run:
+   - hosted: cannot load anything from other sites, so it uses data.js and its own stand-in covers;
+   - on your own computer or phone: with a TMDB key, live.js brings official posters, trailers and today's titles. */
+{
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (a, x, b) => Math.max(a, Math.min(b, x));
+const store = { get(k, d = null) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null || (d !== null && (typeof v !== typeof d || Array.isArray(v) !== Array.isArray(d))) ? d : v; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const slug = s => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const HOSTED = !!window.claude || /claude/.test(location.hostname);
+const LITE = /AFT|Silk|SMART-TV|Tizen|Web0S/i.test(navigator.userAgent) || (navigator.deviceMemory && navigator.deviceMemory <= 1);
+if (LITE) document.body.classList.add('lite');
+const glide = () => LITE || matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
+const wall = $('#wall'), field = $('#field'), page = $('#page'), sheet = $('#sheet');
+
+/* ---------- catalogue ---------- */
+const DAY = 864e5, TODAY = new Date();
+let T = [], by = new Map(), live = false, saved = []; // saved: the snapshot, plus a copy of what was enjoyed
+const PLATS = ['Netflix', 'Prime Video', 'Disney+', 'HBO Max', 'Apple TV', 'Paramount+', 'Canal+', 'Arte'];
+const SHORT = { 'Prime Video': 'Prime', 'HBO Max': 'HBO', 'Apple TV': 'Apple' };
+const age = t => t.released ? (TODAY - new Date(t.released + 'T12:00')) / DAY : 9999;
+const isNew = t => age(t) < 62 && age(t) > -1;
+const best = t => Math.min(99, ...(t.ranks || []).map(r => r.pos));
+const weak = t => t.rt != null ? t.rt < 60 : t.imdb != null ? t.imdb < 6.2 : t.tmdb ? t.tmdb.votes > 40 && t.tmdb.score < 6 : false;
+const quality = t => t.rt ?? (t.imdb != null ? t.imdb * 10 + 8 : t.tmdb ? t.tmdb.score * 10 + 4 : 66);
+/* Heat: high in a Top 10, recently arrived, well reviewed. Lower is hotter. */
+const REACH = { 'Netflix': 0, 'Prime Video': .6, 'Disney+': 1, 'HBO Max': 1.2, 'Apple TV': 2, 'Paramount+': 2.6, 'Canal+': 2.6, 'Arte': 4 }; // more people have the first ones
+const heat = t => Math.min(best(t), 26) + Math.min(5, ...t.platforms.map(p => REACH[p] ?? 3)) - (isNew(t) ? 5 : 0) - (quality(t) - 70) / 14;
+function mix(items) { // keep the order, but never let one platform run three in a row
+  const rest = [...items], out = [];
+  while (rest.length) { const a = out.at(-1)?.platforms[0], b = out.at(-2)?.platforms[0]; let i = a && a === b ? rest.findIndex(t => t.platforms[0] !== a) : 0; out.push(rest.splice(Math.max(0, i), 1)[0]); }
+  return out;
+}
+const fill = t => { t.id = String(t.id || slug(t.title)).replace(/[^\w-]/g, ''); for (const k of ['rt', 'imdb']) if (t[k] != null) { t[k] = +t[k]; if (!(t[k] >= 0)) t[k] = null; } t.genres ||= []; t.moods ||= []; t.platforms ||= []; t.ranks ||= []; t.links ||= {}; if (t.date) { t.key = t.season > 1 ? slug(t.title) + '-s' + t.season : slug(t.title); return t; } const k = slug(t.title), base = t.id.replace(/-((\d{4}|undated)(-(film|series))?|(film|series)-\d+)$/, ''), bare = x => x.replace(/-/g, ''); t.key = !k || (t.live && base !== t.id && bare(base) === bare(k)) ? t.id : k; return t; }; // live.js gives a second title of the same name its own id
+/* What is coming. On its day a title moves by itself from the calendar to the wall, so even a saved copy of this page keeps up. */
+const COMINGS = typeof COMING === 'undefined' ? [] : COMING;
+let U = [], soon = COMINGS; const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const daysTo = date => Math.round((new Date(date + 'T12:00') - new Date(ymd(new Date()) + 'T12:00')) / DAY);
+function arrivals(items) {
+  const out = [...items], here = new Map(items.map(t => [slug(t.title) + t.type, t])); U = [];
+  for (const c of soon) {
+    if (daysTo(c.date) > 0) { U.push(fill({ ...c })); continue; }
+    const old = here.get(slug(c.title) + c.type), { date, id, note, ...rest } = c;
+    if (old) { old.released = date; if (c.season) old.season = c.season; if (!(old.platforms || []).includes(c.platforms[0])) old.platforms = [...(old.platforms || []), c.platforms[0]]; } else out.push({ ...rest, id: id.replace(/^next-/, ''), released: date });
+  }
+  U.sort((a, b) => a.date.localeCompare(b.date)); return out;
+}
+function catalogue(items, isLive) { T = arrivals(items).map(fill); live = isLive; const shownNow = sheet.open && by.get(sheet.dataset.id); saved = [...Object.values(kept), ...DATA].map(fill); by = new Map([...saved, ...(shownNow ? [shownNow] : []), ...S, ...U, ...T].map(t => [t.id, t])); if (!isLive) Covers.spread?.(mix([...T].sort((a, b) => heat(a) - heat(b)))); }
+const S = STARTERS.map(t => fill({ ...t, id: 'start-' + slug(t.title), starter: true, rt: null, imdb: null }));
+
+/* ---------- covers ---------- */
+const look = t => Covers.art(t);
+const cover = (t, shape) => {
+  const img = shape === 'portrait' ? t.img?.poster : t.img?.backdrop || t.img?.poster;
+  return `<div class="cov${img ? ' photo' : ''}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async" data-t="${esc(t.id)}" data-s="${shape}">${shape !== 'portrait' && t.img.backdrop ? Covers.letter(t, 'landscape') : ''}` : look(t).svg + Covers.letter(t, shape)}</div>`;
+};
+document.addEventListener('error', e => { const i = e.target, t = i.dataset?.t && by.get(i.dataset.t), c = t && i.closest('.cov'); if (c) c.outerHTML = cover({ ...t, img: null }, i.dataset.s); }, true); // no picture (offline, blocked): draw one
+const tint = t => { const k = look(t); return `--d:${t.img ? '#101010' : k.pal[3]};--e:${t.img ? '#fff' : k.glow};--n:${t.title.length}`; };
+const longDate = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const arrives = t => { const n = daysTo(t.date); return n > 30 ? `Arrives ${new Date(t.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : n > 1 ? `Arrives in ${n} days` : n === 1 ? 'Arrives tomorrow' : n === 0 ? 'Out today' : 'Out now'; };
+const facts = t => t.date ? [t.type === 'film' ? t.year && t.year < +t.date.slice(0, 4) - 1 ? `Film, ${t.year}` : 'Film' : t.season > 1 ? `Series, season ${t.season}` : 'New series', t.note].filter(Boolean).join('. ') : [t.type === 'film' ? 'Film' : 'Series', t.type === 'film' || !(t.season > 1) ? t.year : `since ${t.year}, season ${t.season}`, t.runtime].filter(Boolean).join(', ');
+const scores = t => [t.rt != null && `<span><b>${t.rt}%</b>Rotten Tomatoes</span>`, t.imdb != null && `<span><b>${t.imdb}</b>IMDb</span>`, t.rt == null && t.imdb == null && t.tmdb && `<span><b>${t.tmdb.score.toFixed(1)}</b>TMDB</span>`].filter(Boolean).join('') || '<span>No rating found yet</span>';
+const home = t => t.platforms.find(p => F.plats.includes(p)) || t.platforms[0] || ''; // a platform you have comes first
+const places = t => [home(t), ...t.platforms.filter(p => p !== home(t))];
+const chip = t => t.rt != null ? t.rt + '%' : t.imdb != null ? t.imdb.toFixed(1) : t.tmdb ? t.tmdb.score.toFixed(1) : '';
+const rankLine = t => { const mine = r => F.plats.includes(r.platform), r = [...t.ranks].sort((a, b) => mine(b) - mine(a) || a.pos - b.pos)[0]; return r && !/TMDB/.test(r.source) ? `No. ${r.pos}${r.list === 'film' ? ' film' : r.list === 'series' ? ' series' : ''} on ${r.platform}` : ''; };
+const line = t => t.date ? arrives(t) : rankLine(t) || t.why || (isNew(t) ? t.live ? 'Just released' : `New on ${t.platforms[0]}` : '');
+const heart = (t, tab = 0) => `<button class="enj" data-enj="${t.id}" tabindex="${tab}" aria-pressed="${liked(t)}" aria-label="I enjoyed ${esc(t.title)}" title="I enjoyed this">${BRAND.icon}<span>${liked(t) ? 'Enjoyed' : 'I enjoyed this'}</span></button>`;
+
+/* ---------- "I enjoyed this": teaches the taste. Never a rating, and it never moves a poster. ---------- */
+let likes = store.get('wall.pins', {}), nope = store.get('wall.nope', {}), later = store.get('wall.later', {}), waiting = store.get('wall.waiting', {}), cloud = null, kept = store.get('affiche.kept', {});
+const liked = t => t.key in likes;
+const all = () => { const have = new Set(T.map(t => t.key)), extra = [...saved, ...U].filter(t => (liked(t) || t.key in later) && !have.has(t.key) && have.add(t.key)); return [...T, ...extra, ...S.filter(s => !have.has(s.key))]; };
+const favs = () => all().filter(liked).sort((a, b) => likes[b.key] - likes[a.key]);
+const keep = () => { store.set('wall.pins', likes); store.set('wall.nope', nope); store.set('wall.later', later); store.set('wall.waiting', waiting); };
+const copyOf = t => { if (t.starter || (!live && T.includes(t))) return; kept[t.key] = Object.fromEntries(['id', 'title', 'title_fr', 'type', 'year', 'season', 'platforms', 'genres', 'moods', 'runtime', 'minutes', 'synopsis', 'rt', 'imdb', 'img', 'tmdb', 'live', 'date', 'note'].map(x => [x, t[x]])); saved = [fill({ ...kept[t.key] }), ...saved]; store.set('affiche.kept', kept); }; // a title can leave the lists, what you enjoyed or saved must not
+const laters = () => all().filter(t => t.key in later).sort((a, b) => (a.date && daysTo(a.date) > 0 ? 1 : 0) - (b.date && daysTo(b.date) > 0 ? 1 : 0) || later[b.key] - later[a.key]); // what you can watch tonight comes first
+const endsAt = t => t.minutes ? new Date(Date.now() + t.minutes * 6e4).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''; // the clock matters at the end of the day
+async function flush() { if (!cloud) return; for (const [k, v] of Object.entries(waiting)) try { v ? await cloud.set(k, v) : await cloud.del(k); if (waiting[k] === v) delete waiting[k]; keep(); } catch { return; } }
+const sayEl = $('#say'); let sayT; const say = m => { const s = sayEl, d = scope(); if (s.parentNode !== d) d.append(s); s.textContent = m; s.classList.add('up'); clearTimeout(sayT); sayT = setTimeout(() => s.classList.remove('up'), 2600); };
+function enjoy(id, from) {
+  const t = by.get(id); if (!t) return; const k = t.key, on = !liked(t), y = from?.getBoundingClientRect().top;
+  if (on) copyOf(t); else { delete kept[k]; store.set('affiche.kept', kept); }
+  if (on) { likes[k] = Date.now(); delete nope[k]; delete later[k]; } else delete likes[k];
+  waiting[k] = on ? { kind: 'pin', at: likes[k], title: t.title } : 0; keep(); flush(); taste.cache = null;
+  $$(`[data-enj]`).forEach(b => { if (by.get(b.dataset.enj)?.key !== k) return; b.setAttribute('aria-pressed', on); const s = $('span', b); if (s) s.textContent = on ? 'Enjoyed' : 'I enjoyed this'; b.classList.remove('just'); if (on) { void b.offsetWidth; b.classList.add('just'); } });
+  if (on) cheer(); $$('[data-later]').forEach(b => { if (by.get(b.dataset.later)?.key === k) { b.hidden = on; b.textContent = 'Save for later'; b.setAttribute('aria-pressed', false); } });
+  const l = leans(2); say(on ? `Noted.${l.length ? ` More ${l.join(' and ')} in For you.` : ''}` : `${t.title} is no longer a favourite.`);
+  if (view === 'enjoyed') { const r = $('[data-row=mine]'); if (r && !r.contains(from)) r.outerHTML = mineRow(); const b = $('#taste'); if (b) b.innerHTML = tasteBars(); $('#lead').textContent = leadText(); if (from?.isConnected) page.scrollTop += from.getBoundingClientRect().top - y; } // the cover you pressed stays under your finger
+  if (view === 'lists') { const r = $('[data-row=you]'); if (r && !r.contains(from)) r.outerHTML = youRow(); drawLater(); }
+}
+const laterRow = () => row('Saved for later', laters(), { id: 'later', why: t => t.date ? arrives(t) : '' }) || '<section data-row="later" hidden></section>';
+const drawLater = () => { const r = $('[data-row=later]'); if (r && !r.contains(document.activeElement)) r.outerHTML = laterRow(); };
+function saveLater(id) {
+  const t = by.get(id); if (!t) return; const k = t.key, on = !(k in later);
+  if (on) { later[k] = Date.now(); delete nope[k]; copyOf(t); } else { delete later[k]; delete kept[k]; store.set('affiche.kept', kept); }
+  waiting[k] = on ? { kind: 'later', at: later[k], title: t.title } : 0; keep(); flush(); taste.cache = null;
+  $$('[data-later]').forEach(b => { if (by.get(b.dataset.later)?.key === k) { b.setAttribute('aria-pressed', on); b.textContent = on ? 'Saved for later' : 'Save for later'; } });
+  say(on ? t.date && daysTo(t.date) > 0 ? `Saved. ${arrives(t)}.` : 'Saved. It waits at the top of Lists.' : `${t.title} is no longer saved.`); if (view === 'lists') drawLater(); if (view === 'coming') $$('.soon').forEach(c => { if (by.get(c.dataset.id)?.key === k) c.classList.toggle('kept', on); });
+}
+const laterBtn = t => `<button class="btn two" data-later="${t.id}" aria-pressed="${t.key in later}"${liked(t) ? ' hidden' : ''}>${t.key in later ? 'Saved for later' : 'Save for later'}</button>`;
+function notForMe(id) { const t = by.get(id); if (!t) return sheet.close(); const k = t.key; nope[k] = Date.now(); delete likes[k]; delete later[k]; waiting[k] = { kind: 'no', at: nope[k], title: t.title }; keep(); flush(); taste.cache = null; if (current?.id === id) current = null; sheet.close(); say(`${t.title} is hidden. You can bring it back in Enjoyed.`); refresh(); }
+
+/* Each favourite adds weight to its genres and moods. Newer ones count a little more, rare genres say more than common ones, hidden titles count against. */
+function taste() {
+  if (taste.cache) return taste.cache;
+  const w = {}, f = favs(); let sum = 0;
+  const add = (t, v) => { t.genres.forEach(g => w['g' + g] = (w['g' + g] || 0) + v); t.moods.forEach(m => w['m' + m] = (w['m' + m] || 0) + v); w['t' + t.type] = (w['t' + t.type] || 0) + v; };
+  f.forEach((t, k) => { const v = .96 ** k; sum += v; add(t, v); });
+  T.filter(t => t.key in nope).forEach(t => add(t, -.35));
+  const pool = all(), rare = {}; pool.forEach(t => t.genres.forEach(g => rare[g] = (rare[g] || 0) + 1)); for (const g in rare) rare[g] = Math.log(1 + pool.length / rare[g]);
+  return taste.cache = { w, sum: sum || 1, n: f.length, rare };
+}
+const fit = t => { const { w, sum, rare } = taste(); return t.genres.reduce((s, g) => s + (w['g' + g] || 0) / sum * (rare[g] || 1), 0) / Math.sqrt(t.genres.length || 1) * 1.7 + t.moods.reduce((s, m) => s + (w['m' + m] || 0) / sum, 0) * .8 + (w['t' + t.type] || 0) / sum * .3; };
+const fitness = t => fit(t) + (quality(t) - 70) / 50 + (isNew(t) ? .22 : 0) + (best(t) <= 10 ? .15 : 0);
+function forYou(items, n = 14) { if (!taste().n) return []; const seen = {}; return items.filter(t => !liked(t)).map(t => [fitness(t), t]).sort((a, b) => b[0] - a[0]).map(([s, t]) => { const g = t.genres[0]; seen[g] = (seen[g] || 0) + 1; return [s - (seen[g] - 1) * .12, t]; }).sort((a, b) => b[0] - a[0]).slice(0, n).map(x => x[1]); }
+const leans = n => { const { w, rare } = taste(); return Object.entries(w).filter(([k, v]) => k[0] === 'g' && v > 0).map(([k, v]) => [k.slice(1).toLowerCase(), v * (rare[k.slice(1)] || 1)]).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]); };
+const because = t => { const { rare } = taste(); const b = favs().filter(p => p.key !== t.key).map(p => { const g = p.genres.filter(x => t.genres.includes(x)); return [g.reduce((s, x) => s + (rare[x] || 1), 0) / Math.sqrt(p.genres.length * t.genres.length || 1) + p.moods.filter(x => t.moods.includes(x)).length * .4, p, g.length]; }).sort((a, b) => b[0] - a[0])[0]; return b?.[2] ? `Because you enjoyed ${b[1].title}` : ''; };
+const kinship = (a, b) => a.genres.filter(g => b.genres.includes(g)).length * 2 / Math.sqrt(a.genres.length * b.genres.length || 1) + a.moods.filter(g => b.moods.includes(g)).length * .9 + (a.type === b.type ? .3 : 0);
+
+/* ---------- filters ---------- */
+let F = { type: 'all', mood: 'any', plats: [], good: true, ...store.get('affiche.filters', {}) }; if (!Array.isArray(F.plats)) F.plats = [];
+const pool = () => T.filter(t => (F.type === 'all' || t.type === F.type) && (F.mood === 'any' || t.moods.includes(F.mood)) && (!F.plats.length || t.platforms.some(p => F.plats.includes(p))) && (!F.good || !weak(t)) && !(t.key in nope));
+function drawFilters() {
+  const n = pool().length, here = PLATS.filter(p => T.some(t => t.platforms.includes(p)));
+  $('#filt').innerHTML = `<div class="panel" style="min-height:100%"><button class="close" data-x>Done</button><h2>Filters</h2>
+    <fieldset class="q"><legend>Show</legend><div class="opts">${[['all', 'Everything'], ['film', 'Films'], ['series', 'Series']].map(([k, l]) => `<button data-type="${k}" aria-pressed="${F.type === k}">${l}</button>`).join('')}</div></fieldset>
+    <fieldset class="q"><legend>In the mood for</legend><div class="opts">${MOODS.map(([v, l]) => `<button data-mood="${v}" aria-pressed="${F.mood === v}">${v === 'any' ? 'Anything' : l}</button>`).join('')}</div></fieldset>
+    <fieldset class="q"><legend>My platforms</legend><div class="opts">${here.map(p => `<button data-plat="${esc(p)}" aria-pressed="${F.plats.includes(p)}">${esc(p)}</button>`).join('')}</div><p style="color:#bdbdbd;margin-top:8px;font-size:15px">${F.plats.length ? 'Only these are shown.' : 'None selected, so all are shown.'}</p></fieldset>
+    <button class="sw" role="switch" id="fGood" aria-checked="${F.good}"><i></i><span>Skip weak titles<small>Hides anything under 60% on Rotten Tomatoes, or under 6.2 on IMDb when there is no Rotten Tomatoes score.</small></span></button>
+    <p style="margin-top:22px;font-weight:600" role="status">${n} title${n === 1 ? '' : 's'} match.</p></div>`;
+  const c = (F.type !== 'all') + (F.mood !== 'any') + F.plats.length; $('#nFilt').hidden = !c; $('#nFilt').textContent = c;
+}
+$('#filt').onclick = e => {
+  const b = e.target.closest('button'); if (e.target.id === 'filt' || (b && 'x' in b.dataset)) return $('#filt').close(); if (!b) return;
+  if (b.dataset.type) F.type = b.dataset.type; else if (b.dataset.mood) F.mood = b.dataset.mood; else if (b.dataset.plat) F.plats = F.plats.includes(b.dataset.plat) ? F.plats.filter(p => p !== b.dataset.plat) : [...F.plats, b.dataset.plat]; else if (b.id === 'fGood') F.good = !F.good; else return;
+  store.set('affiche.filters', F); const sel = b.id ? '#' + b.id : b.dataset.type ? `[data-type="${b.dataset.type}"]` : b.dataset.mood ? `[data-mood="${b.dataset.mood}"]` : `[data-plat="${b.dataset.plat}"]`; drawFilters(); $(sel, $('#filt'))?.focus(); wallPage = 0; refresh(); source();
+};
+$('#bFilt').onclick = () => { drawFilters(); $('#filt').showModal(); };
+
+/* First visit: one question, asked once. The answer is the platform filter. */
+if (F.plats.length) store.set('affiche.asked', 1);
+function drawAsk() {
+  const a = $('#ask'); a.hidden = view !== 'wall' || !!store.get('affiche.asked') || !T.length; if (a.hidden) return;
+  a.innerHTML = `<b>Which ones do you have?</b><div class="opts">${PLATS.filter(p => T.some(t => t.platforms.includes(p))).map(p => `<button data-have="${esc(p)}" aria-pressed="${F.plats.includes(p)}">${esc(p)}</button>`).join('')}</div><button class="btn" data-done>${F.plats.length ? `Show my ${pool().length}` : 'Show everything'}</button>`;
+}
+$('#ask').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if ('done' in b.dataset) { store.set('affiche.asked', 1); drawAsk(); (els[focus] ? $('.hit', els[focus]) : $('#none button'))?.focus({ preventScroll: true }); return; }
+  const p = b.dataset.have; F.plats = F.plats.includes(p) ? F.plats.filter(x => x !== p) : [...F.plats, p];
+  store.set('affiche.filters', F); wallPage = 0; drawFilters(); drawAsk(); $(`[data-have="${p}"]`).focus({ focusVisible: false }); refresh(); source();
+};
+
+/* ---------- wall ---------- */
+const MODES = { shuffle: ['Shuffle', 'Pause on a poster and similar titles slide in next to it.'], orbit: ['Orbit', 'The biggest titles sit in the centre. Drag outwards for quieter ones.'], slats: ['Slats', 'Every title is a slice, grouped by platform. The one in focus opens wide.'] };
+let mode = store.get('affiche.mode', 'shuffle'); if (!MODES[mode]) mode = 'shuffle';
+let view = 'wall', wallPage = 0, list = [], focus = null, settled = false, pos = {}, cam = { x: 0, y: 0 }, dwell = 0, busy = 0, grid = null, els = {};
+$('#modes').innerHTML = Object.entries(MODES).map(([k, v]) => `<button data-m="${k}" aria-pressed="false">${v[0]}</button>`).join('');
+const perWall = () => wall.clientWidth < 700 ? 24 : mode === 'orbit' ? 37 : 36;
+function buildWall(keepFocus) {
+  const ordered = mix(pool().sort((a, b) => heat(a) - heat(b))), per = perWall(), pages = Math.max(1, Math.ceil(ordered.length / per));
+  wallPage = clamp(0, wallPage, pages - 1);
+  let start = wallPage * per; if (pages > 1 && start + per > ordered.length) start = Math.max(0, ordered.length - per);
+  list = ordered.slice(start, start + per);
+  $('#pager').hidden = pages < 2; $('#pgn').textContent = `Wall ${wallPage + 1} of ${pages}`; $('[data-pg="-1"]').disabled = !wallPage; $('[data-pg="1"]').disabled = wallPage >= pages - 1;
+  if (!keepFocus || !list.some(t => t.id === focus)) focus = list[0]?.id ?? null;
+  field.innerHTML = list.map(t => `<div class="tile" data-id="${t.id}" style="${tint(t)}"><div class="art">${cover(t, 'portrait')}</div><span class="spine">${esc(t.title)}</span><span class="badge${!t.img && look(t).pos === 'bottom' ? ' up' : ''}" aria-hidden="true">${esc(SHORT[home(t)] || home(t))}</span>
+    <div class="ctx"><h2>${esc(t.title)}</h2>${line(t) ? `<p class="why">${esc(line(t))}</p>` : ''}<p class="syn">${esc(t.synopsis)}</p><p class="meta"><b>${esc(places(t).slice(0, 2).join(', '))}${t.platforms.length > 2 ? ` +${t.platforms.length - 2}` : ''}</b><br>${esc(facts(t))}<br>${esc(t.genres.slice(0, 2).join(', '))}</p><div class="score">${scores(t)}</div><p class="cue">Trailer and details ›</p></div>
+    <button class="hit" tabindex="-1" aria-label="${esc(t.title)}, ${esc(facts(t))}, on ${esc(t.platforms.join(' and '))}"></button>${heart(t, -1)}</div>`).join('');
+  els = Object.fromEntries($$('.tile', field).map(e => [e.dataset.id, e])); pos = {}; grid = null; settled = false;
+  const none = $('#none'); none.hidden = !!list.length; if (!list.length) none.innerHTML = '<p>Nothing fits these filters.</p><button class="btn" data-reset>Show everything</button>';
+  layout();
+}
+function put(id, x, y, w, h, o = {}) {
+  const e = els[id], s = e.style, art = $('.art', e);
+  s.width = w + 'px'; s.height = h + 'px'; s.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) scale(${o.scale ?? 1})`; s.zIndex = o.z ?? 1; s.opacity = o.hide ? 0 : 1; s.visibility = o.hide ? 'hidden' : '';
+  e.classList.toggle('on', !!o.on); e.classList.toggle('far', !!o.far); $('.hit', e).tabIndex = o.on ? 0 : -1; $('.enj', e).tabIndex = o.on ? 0 : -1;
+  art.style.width = o.on && !o.ah ? o.art * 100 + '%' : '100%'; if (o.ah) s.setProperty('--ah', o.ah + 'px');
+  if (o.on) { // show as much synopsis as fits, never a cut score
+    const cw = o.ah ? Math.max(420, w * .55) : w * (1 - o.art), room = h - (o.ah ? o.ah + 40 : 28); s.setProperty('--cw', cw + 'px'); let n = 9; s.setProperty('--lines', n);
+    const cue = $('.cue', e), kids = [...$('.ctx', e).children], tall = () => kids.reduce((a, c) => a + (c.offsetHeight ? c.offsetHeight + 7 : 0), -7);
+    cue.hidden = true; while (n > 1 && tall() > room) s.setProperty('--lines', --n); cue.hidden = tall() + 26 > room;
+  }
+  pos[id] = { cx: x + w / 2, cy: y + h / 2, w, h, hide: !!o.hide };
+}
+function layout() { if (view !== 'wall' || !list.length || !wall.clientWidth) return; wall.className = mode; field.style.height = '100%'; ({ shuffle, orbit, slats })[mode](); busy = performance.now() + 420; }
+
+/* Shuffle: a gapless mosaic. Big titles take four cells, the focused one opens in place, and after a pause its closest relatives move next to it. */
+function shuffle() {
+  const W = wall.clientWidth, H = wall.clientHeight, g = 6, n = list.length, big = n > 14 && W >= 700 ? Math.min(4, Math.round(n / 9)) : 0, total = n + big * 3 + 7;
+  let bst = null;
+  for (let c = 5; c <= 18; c++) { const cw = W / c; if (cw < 100) break; for (const k of [Math.round, Math.ceil]) { const rows = Math.max(2, k(H / (cw * 1.5))), r = H / rows / cw, cap = c * rows; if (r < (k === Math.ceil ? 1.28 : 1.2) || r > 1.75 || cap < total - 9) continue; const sc = Math.abs(cap - total) + Math.abs(r - 1.5) * 8; if (!bst || sc < bst.sc) bst = { c, rows, sc, fits: true }; } }
+  if (!bst) { const c = W < 700 ? 4 : clamp(3, Math.floor(W / 122), 14); bst = { c, rows: Math.max(2, Math.ceil(total / c)), fits: false }; }
+  const { c, rows, fits } = bst, cw = W / c, ch = fits ? H / rows : cw * 1.5, key = [c, rows, n, list[0].id].join(), occ = [], cell = {};
+  wall.classList.toggle('fit', fits);
+  const free = (x, y, w, h) => { if (x < 0 || y < 0 || x + w > c || y + h > rows) return false; for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (occ[j * c + i]) return false; return true; };
+  const take = (t, x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) occ[j * c + i] = 1; cell[t.id] = { x, y, w, h }; };
+  const near = (px, py, w, h) => { let b = null; for (let y = 0; y < rows; y++) for (let x = 0; x < c; x++) if (free(x, y, w, h)) { const d = (x + w / 2 - px) ** 2 + ((y + h / 2 - py) * 1.5) ** 2; if (!b || d < b.d) b = { x, y, d }; } return b; };
+  const prev = grid?.key === key ? grid.cell : null, f = by.get(focus), fw = c >= 6 ? 4 : c, fh = 2, was = prev?.[focus];
+  was ? take(f, clamp(0, clamp(was.x + was.w - fw, was.x - 1, was.x), c - fw), clamp(0, was.y, rows - fh), fw, fh) : take(f, c >= 9 ? Math.floor((c - fw) / 2) : 0, fits && rows > 3 ? 1 : 0, fw, fh);
+  const A = cell[focus], fx = A.x + A.w / 2, fy = A.y + A.h / 2, rest = list.filter(t => t !== f).map(t => ({ t, s: kinship(f, t), b: list.indexOf(t) < big })), kin = new Set([...rest].sort((a, b) => b.s - a.s).slice(0, 9).filter(o => o.s >= 1).map(o => o.t.id)), out = [];
+  rest.sort((a, b) => b.b - a.b || (settled ? kin.has(b.t.id) - kin.has(a.t.id) || b.s - a.s : 0));
+  rest.forEach((o, k) => { const q = prev?.[o.t.id], [px, py] = settled && kin.has(o.t.id) ? [fx, fy] : q ? [q.x + q.w / 2, q.y + q.h / 2] : [((k * 7) % c) + .5, ((k * 3) % rows) + .5]; let w = o.b ? 2 : 1, p = near(px, py, w, w); if (!p && w === 2) p = near(px, py, w = 1, 1); p ? take(o.t, p.x, p.y, w, w) : out.push(o.t); });
+  for (let y = 0; y < rows; y++) for (let x = 0; x < c; x++) if (!occ[y * c + x]) { // no holes: a neighbour grows into the gap
+    const E = Object.entries(cell).filter(([i]) => i !== focus), o = E.find(([, q]) => q.h === 1 && q.y === y && (q.x + q.w === x || q.x === x + 1) && q.w < 3) || E.find(([, q]) => q.w === 1 && q.x === x && (q.y + q.h === y || q.y === y + 1) && q.h < 3);
+    if (o) { const q = o[1]; if (q.h === 1 && q.y === y) { if (q.x === x + 1) q.x = x; q.w++; } else { if (q.y === y + 1) q.y = y; q.h++; } occ[y * c + x] = 1; }
+  }
+  grid = { key, cell }; field.style.height = fits ? '100%' : Math.max(...Object.values(cell).map(q => q.y + q.h)) * ch + 'px';
+  list.forEach(t => { const q = cell[t.id]; if (!q) { const p = pos[t.id]; return put(t.id, p ? p.cx - cw / 2 : fx * cw, p ? p.cy - ch / 2 : fy * ch, cw - g, ch - g, { hide: 1, z: 0, scale: .8 }); } put(t.id, q.x * cw + g / 2, q.y * ch + g / 2, q.w * cw - g, q.h * ch - g, { on: t === f, art: c >= 6 ? .42 : .4, z: t === f ? 5 : kin.has(t.id) ? 3 : 1, far: settled && t !== f && !kin.has(t.id) }); });
+}
+/* Orbit: rings by heat. The field moves under you; distance makes covers smaller. */
+const RING = [[0, 0]]; for (let k = 1; k < 6; k++) { let q = 0, r = -k; for (const [dq, dr] of [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]) for (let s = 0; s < k; s++) { RING.push([q, r]); q += dq; r += dr; } }
+function orbit(free) {
+  const W = wall.clientWidth, H = wall.clientHeight, w = clamp(112, Math.min(W / 7, H / 3.1), 270), h = w * 1.5, card = [Math.min(W - 24, Math.max(w * 2.7, 480), 680), Math.min(Math.max(h * 1.15, 300), H - 24)];
+  let ring = 0; while (1 + 3 * ring * (ring + 1) < list.length) ring++;
+  const start = ring ? 1 + 3 * ring * (ring - 1) : 0, outer = list.length - start, at = k => { const [q, r] = RING[k < start || !ring ? k : start + Math.floor((k - start) * 6 * ring / outer)]; return [q * w * 1.08, (r + q / 2) * h * 1.06]; };
+  const fk = list.findIndex(t => t.id === focus), [fx, fy] = at(fk);
+  if (!free) { const e = [Math.max(0, w * 1.08 * ring - W / 2 + w * .7), Math.max(0, h * 1.06 * ring - H / 2 + h * .7)]; cam.x = clamp(-e[0], fx, e[0]); cam.y = clamp(-e[1], fy, e[1]); }
+  const ox = free ? W / 2 : clamp(card[0] / 2 + 12, W / 2 + fx - cam.x, W - card[0] / 2 - 12), oy = free ? H / 2 : clamp(card[1] / 2 + 12, H / 2 + fy - cam.y, H - card[1] / 2 - 12);
+  list.forEach((t, k) => {
+    const [ax, ay] = at(k), vx = ax - (free ? cam.x : fx), vy = ay - (free ? cam.y : fy), d = Math.hypot(vx / w, vy / h);
+    if (!free && k === fk) return put(t.id, ox - card[0] / 2, oy - card[1] / 2, card[0], card[1], { on: 1, art: card[0] < 440 ? .4 : .46, z: 60 });
+    const m = Math.max(Math.abs(vx / w), Math.abs(vy / h)) || 1, push = free ? 0 : 1, sq = 1 - Math.min(.16, d * .035);
+    put(t.id, ox + vx * sq + push * vx / w / m * (card[0] - w) / 2 - w / 2, oy + vy * sq + push * vy / h / m * (card[1] - h) / 2 - h / 2, w, h, { scale: clamp(.62, 1.04 - d * .085, 1), z: 40 - Math.round(d * 4), far: d > 3.4 });
+  });
+}
+/* Slats: full-height slices grouped by platform. On a phone the slices lie flat. */
+function slats() {
+  const W = wall.clientWidth, H = wall.clientHeight, tall = W < 640, g = 4; low = !tall && H < 460; wall.classList.toggle('tall', tall); wall.classList.toggle('low', low); wall.classList.toggle('fit', !tall);
+  const L = [...list].sort((a, b) => PLATS.indexOf(home(a)) - PLATS.indexOf(home(b)) || heat(a) - heat(b)), k = L.findIndex(t => t.id === focus), s = tall ? 68 : clamp(56, W / 20, 104), open = tall ? 330 : clamp(420, H * 1.12, W - s * 4);
+  let at = 0; const xs = L.map((t, j) => { const o = at; at += (j === k ? open : s) + g + (L[j + 1] && home(L[j + 1]) !== home(t) ? 14 : 0); return o; }), off = tall ? 0 : at <= W ? (W - at) / 2 : clamp(W - at, W / 2 - xs[k] - open / 2, 0);
+  if (tall) field.style.height = at + 'px';
+  L.forEach((t, j) => { const size = j === k ? open : s; tall ? put(t.id, 0, xs[j], W, size, { on: j === k, art: .42 }) : put(t.id, xs[j] + off, 0, size, H, { on: j === k, art: .42, ah: j === k && !low ? Math.max(H * .5, H - 400) : 0, z: j === k ? 5 : 1 }); });
+}
+function setFocus(id, byKey) {
+  if (!id || (id === focus && !byKey)) return;
+  focus = id; settled = false; $('#hint').textContent = MODES[mode][1]; layout();
+  if (byKey) { $('.hit', els[id]).focus({ preventScroll: true }); if (!wall.classList.contains('fit') && mode !== 'orbit') { const q = pos[id], top = q.cy - q.h / 2 - 6, low = q.cy + q.h / 2 + 6 - wall.clientHeight; if (wall.scrollTop > top || wall.scrollTop < low) wall.scrollTo({ top: wall.scrollTop > top ? top : low, behavior: glide() }); } }
+  clearTimeout(dwell); if (mode === 'shuffle') dwell = setTimeout(() => { if (view !== 'wall' || mode !== 'shuffle' || !els[focus]) return; settled = true; layout(); $('#hint').textContent = `Brighter posters are closest to ${by.get(focus).title}.`; }, 1500);
+}
+let hoverT = 0, moved = false, down = null, wheelAt = 0;
+wall.addEventListener('pointermove', e => {
+  if (down) { const dx = e.clientX - down.x, dy = e.clientY - down.y; if (!moved && Math.hypot(dx, dy) < 7) return; if (!moved) { moved = true; wall.classList.add('drag'); try { wall.setPointerCapture(e.pointerId); } catch {} } cam.x = down.cx - dx; cam.y = down.cy - dy; return orbit(true); }
+  if (e.pointerType !== 'mouse' || mode === 'orbit') return;
+  const t = e.target.closest('.tile'); clearTimeout(hoverT);
+  if (t && t.dataset.id !== focus) hoverT = setTimeout(() => { if (performance.now() > busy) setFocus(t.dataset.id); else hoverT = setTimeout(() => t.matches(':hover') && setFocus(t.dataset.id), 300); }, 130);
+});
+wall.addEventListener('pointerleave', () => clearTimeout(hoverT));
+wall.addEventListener('pointerdown', e => { moved = false; if (mode === 'orbit' && list.length && e.button === 0 && !e.target.closest('.enj')) down = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; });
+const up = () => { if (!down) return; down = null; wall.classList.remove('drag'); if (!moved) return; const X = wall.clientWidth / 2, Y = wall.clientHeight / 2; focus = list.reduce((b, t) => { const q = pos[t.id], d = Math.hypot(q.cx - X, q.cy - Y); return !b || d < b.d ? { d, id: t.id } : b; }, null).id; layout(); };
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+wall.addEventListener('click', e => {
+  if (moved) { moved = false; return; }
+  const h = e.target.closest('[data-enj]'); if (h) return enjoy(h.dataset.enj, h);
+  if (e.target.closest('[data-reset]')) return resetFilters();
+  const t = e.target.closest('.tile'); if (!t) return; clearTimeout(hoverT); t.dataset.id === focus ? openSheet(focus) : setFocus(t.dataset.id, true);
+});
+wall.addEventListener('wheel', e => { if (e.ctrlKey || mode === 'shuffle' || wall.classList.contains('tall')) return; e.preventDefault(); if (performance.now() < wheelAt) return; wheelAt = performance.now() + 260; const side = Math.abs(e.deltaX) > Math.abs(e.deltaY); stepWall(side ? Math.sign(e.deltaX) : mode === 'slats' ? Math.sign(e.deltaY) : 0, side || mode === 'slats' ? 0 : Math.sign(e.deltaY)); }, { passive: false });
+function stepWall(dx, dy) {
+  const p = pos[focus]; if (!p) return false; let b = null;
+  for (const t of list) { const q = pos[t.id]; if (t.id === focus || !q || q.hide) continue; const vx = q.cx - p.cx, vy = q.cy - p.cy, along = vx * dx + vy * dy; if (along < (dx ? p.w : p.h) / 2) continue; // must be past the edge of the open card
+    const s = along + (Math.abs(vx * dy) + Math.abs(vy * dx)) * 2.2; if (!b || s < b.s) b = { s, id: t.id }; }
+  if (b) setFocus(b.id, true); return !!b;
+}
+$('#pickMe').onclick = () => { setView('decide'); decide(); };
+$('#modes').onclick = e => { const b = e.target.closest('[data-m]'); if (b) setMode(b.dataset.m); };
+$('#pager').onclick = e => { const b = e.target.closest('[data-pg]'); if (b) { wallPage += +b.dataset.pg; buildWall(); if (b.disabled) $('[data-pg]:not(:disabled)')?.focus(); } };
+function setMode(m) { mode = m; store.set('affiche.mode', m); $$('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); $('#hint').textContent = MODES[m][1]; if (view === 'wall') { buildWall(true); wall.scrollTop = 0; if (wall.classList.contains('tall') && pos[focus]) wall.scrollTop = pos[focus].cy - 220; } }
+
+/* ---------- rows of landscape covers ---------- */
+const panel = (t, why, n, on) => { const at = on || home(t);
+  const p = `<div class="pan" data-id="${t.id}" style="${tint(t)}"><div class="art">${cover(t, 'landscape')}</div>${t.starter ? '' : `<div class="chips">${chip(t) ? `<span>${chip(t)}</span>` : ''}<span>${esc(at)}${!on && t.platforms.length > 1 ? ` +${t.platforms.length - 1}` : ''}</span></div><div class="more"><b>${esc(t.title)}</b>${why || line(t) ? `<span class="why">${esc(why || line(t))}</span>` : ''}<p class="syn">${esc(t.synopsis)}</p><small>${esc(t.genres.slice(0, 2).join(', '))}. ${esc(facts(t))}</small></div>`}<button class="hit"${t.starter ? ` data-enj="${t.id}" aria-pressed="${liked(t)}"` : ''} aria-label="${n ? n + '. ' : ''}${esc(t.title)}, ${esc(facts(t))}${t.starter ? '. I enjoyed this' : ''}"></button>${heart(t, t.starter ? -1 : 0)}</div>`;
+  return n ? `<div class="ranked"><i aria-hidden="true">${n}</i>${p}</div>` : p;
+};
+const row = (name, items, o = {}) => items.length ? `<section class="row ${o.cls || ''}" ${o.id ? `data-row="${o.id}"` : ''}><div class="hd"><h2>${esc(name)}</h2>${o.note ? `<p>${esc(o.note)}</p>` : ''}</div><div class="rail">${items.map(t => panel(t, o.why?.(t), o.num?.(t), o.on)).join('')}</div><button class="arr p" tabindex="-1" aria-label="Back" disabled>‹</button><button class="arr n" tabindex="-1" aria-label="More">›</button></section>` : '';
+const youRow = () => taste().n ? row('For you', forYou(pool()), { id: 'you', why: because }) || '<section data-row="you"></section>' : `<section class="row" data-row="you"><div class="hd"><h2>For you</h2></div><div class="ask"><p>Mark a few films and series you have enjoyed. This list then follows your taste, with no ratings to give.</p><button class="btn" data-go="enjoyed">Choose some favourites</button></div></section>`;
+const mineRow = () => row('Your favourites', favs(), { id: 'mine' }) || '<section data-row="mine"></section>';
+const tasteBars = () => { const { w, rare, n } = taste(); if (!n) return ''; const g = Object.entries(w).filter(([k, v]) => k[0] === 'g' && v > 0).map(([k, v]) => [k, v * (rare[k.slice(1)] || 1)]).sort((a, b) => b[1] - a[1]).slice(0, 5), top = g[0][1]; return g.map(([k, v]) => `<li><span>${esc(k.slice(1))}</span><i style="width:${Math.round(v / top * 100)}%"></i></li>`).join(''); };
+const NAME = { film: 'Top films on ', series: 'Top series on ', all: 'Top on ' };
+const tops = (p, P) => ['all', 'film', 'series'].map(l => { const at = t => t.ranks.find(r => r.platform === p && r.list === l && r.pos <= 10 && !/TMDB/.test(r.source)); return { l, at, x: P.filter(at).sort((a, b) => at(a).pos - at(b).pos) }; }).filter(o => o.x.length > 3);
+function drawLists() {
+  const P = pool(), hot = (a, b) => heat(a) - heat(b), newest = (a, b) => (b.released || '').localeCompare(a.released || ''), h = (forYou(P, 5)[0] || mix([...P].sort(hot))[0]);
+  if (!h) { page.innerHTML = '<div class="lead"><h2>Nothing fits</h2><p>These filters leave no titles.</p><p style="margin-top:16px"><button class="btn" data-reset>Show everything</button></p></div>'; return; }
+  const used = PLATS.filter(p => !F.plats.length || F.plats.includes(p));
+  page.innerHTML = `<section class="hero" style="${tint(h)}">${cover(h, 'landscape')}<div class="in"><h2>${esc(h.title)}</h2><p class="why">${esc((taste().n && because(h)) || line(h))}</p><p class="syn">${esc(h.synopsis)}</p><div class="acts"><button class="btn" data-open="${h.id}">See details</button><button class="btn two" data-go="decide">Pick something for me</button></div></div></section>`
+    + laterRow() + (taste().n ? youRow() : '') + row('Films just added', P.filter(t => t.type === 'film' && isNew(t)).sort(newest).slice(0, 18), { note: 'Arrived in the last two months' }) + row('Series just added', P.filter(t => t.type === 'series' && isNew(t)).sort(newest).slice(0, 18), { note: 'New ones and new seasons' }) + (taste().n ? '' : youRow())
+    + [['Laugh', 'When you need a laugh'], ['Edge of your seat', 'Edge of your seat'], ['Easy watch', 'Easy to watch'], ['Feel something', 'Feel something'], ['Make me think', 'Something to think about'], ['Family', 'For the whole family']].map(([m, n]) => row(n, P.filter(t => t.moods.includes(m)).sort(hot).slice(0, 18))).join('')
+    + used.map(p => { const tp = tops(p, P), seen = new Set(tp.flatMap(o => o.x)); return tp.map(o => row(`${NAME[o.l]}${p} in France`, o.x, { note: `Ranking by ${o.at(o.x[0]).source}${F.good && T.some(t => o.at(t) && weak(t)) ? ', weak titles skipped' : ''}`, num: t => o.at(t).pos, on: p })).join('') + row(tp.length ? `More on ${p}` : `On ${p}`, P.filter(t => t.platforms.includes(p) && !seen.has(t)).sort(hot).slice(0, 16), { on: p }); }).join('')
+    + row('Critics loved these', P.filter(t => t.rt >= 92).sort((a, b) => b.rt - a.rt).slice(0, 18), { note: '92% or more on Rotten Tomatoes' })
+    + row('Films under 1h45', P.filter(t => t.type === 'film' && t.minutes && t.minutes <= 105).sort(hot).slice(0, 18))
+    + row('You may have missed', P.filter(t => best(t) > 10 && !isNew(t) && quality(t) >= 84).sort((a, b) => quality(b) - quality(a)).slice(0, 18), { note: 'Older, excellent, and not in any Top 10' });
+}
+/* ---------- coming: a calendar, day by day ---------- */
+const nextUp = () => U.filter(t => (F.type === 'all' || t.type === F.type) && (F.mood === 'any' || t.moods.includes(F.mood)) && (!F.plats.length || t.platforms.some(p => F.plats.includes(p))) && !(t.key in nope));
+const back = t => t.season > 1 && slug(t.title) in likes;
+function drawComing() {
+  const L = nextUp(), days = [...new Set(L.map(t => t.date))], D0 = new Date(), fmt = (d, o) => new Date(d + 'T12:00').toLocaleDateString('en-GB', o);
+  if (!L.length) { page.innerHTML = `<div class="lead"><h2>Coming soon</h2><p>${U.length ? 'Nothing announced fits your filters.' : 'No dates yet. They arrive with the next update.'}</p>${U.length ? '<p style="margin-top:16px"><button class="btn" data-reset>Show everything</button></p>' : ''}</div>`; return; }
+  const strip = []; for (let i = 1; i <= 35; i++) strip.push(ymd(new Date(D0.getFullYear(), D0.getMonth(), D0.getDate() + i)));
+  const far = [...new Set(days.filter(d => d > strip.at(-1)).map(d => d.slice(0, 7)))]; let month = '';
+  const chips = strip.map(d => { const n = L.filter(t => t.date === d).length, m = d.slice(0, 7) !== month ? fmt(d, { month: 'short' }) : ''; month = d.slice(0, 7); return `<button data-day="${d}" ${n ? '' : 'disabled'} aria-label="${longDate(d)}, ${n} title${n === 1 ? '' : 's'}"><small>${m || fmt(d, { weekday: 'short' })}</small><b>${+d.slice(8)}</b><i>${n ? '<u></u>'.repeat(Math.min(n, 3)) : ''}</i></button>`; }).join('') + far.map(m => `<button data-day="${days.find(d => d > strip.at(-1) && d.startsWith(m))}" class="mon"><b>${fmt(m + '-01', { month: 'long' })}</b></button>`).join('');
+  page.innerHTML = `<div class="lead"><h2>Coming soon</h2><p>What reaches ${F.plats.length ? 'your platforms' : 'the platforms'} in France, day by day. Save a title and it waits for you in Lists.</p></div><div class="strip" role="group" aria-label="Go to a day">${chips}</div>`
+    + days.map(d => { const n = daysTo(d); return `<section class="day" id="d${d}"><h3><b>${+d.slice(8)}</b><span>${n === 1 ? 'Tomorrow' : fmt(d, { weekday: 'long' })}</span><span>${fmt(d, { month: 'long' })}</span></h3><div class="soons">${L.filter(t => t.date === d).map(t => `<div class="soon${t.key in later ? ' kept' : ''}" data-id="${t.id}" style="${tint(t)}"><div class="art">${cover(t, 'landscape')}</div><div class="chips"><span>${esc(t.platforms.join(', '))}</span></div><button class="hit" data-open="${t.id}" aria-label="${esc(t.title)}, ${esc(facts(t))}, on ${esc(t.platforms.join(' and '))}, ${longDate(d)}"></button><p><b>${esc(t.title)}</b><span>${esc(facts(t))}</span>${back(t) ? '<em>Back, and you enjoyed it</em>' : ''}</p><span class="sv" aria-hidden="true">Saved</span></div>`).join('')}</div></section>`; }).join('')
+    + `<p class="lead fine">Dates announced for France${INFO.auto ? '' : `, read ${esc(INFO.checked || '')}`}. Platforms sometimes move them.</p>`;
+}
+const leadText = () => { const n = favs().length; return n > 2 ? 'This shapes your For you list. Nothing here is a rating.' : `Choose three or more you loved${n ? `, ${3 - n} to go` : ''}. Your For you list then starts to fit you.`; };
+function drawEnjoyed() {
+  const hidden = T.filter(t => t.key in nope), n = favs().length;
+  page.innerHTML = `<div class="lead"><h2>What you enjoyed</h2><p id="lead">${leadText()}</p></div><ul class="bars" id="taste">${tasteBars()}</ul>${mineRow()}${row('Films you may already love', S.filter(t => t.type === 'film'), { cls: 'taste', note: 'Select the ones you enjoyed' })}${row('Series you may already love', S.filter(t => t.type === 'series'), { cls: 'taste' })}${hidden.length ? `<div class="lead"><p>${hidden.length} hidden: ${esc(hidden.map(t => t.title).join(', '))}.</p><p style="margin-top:12px"><button class="btn two" data-unhide>Bring them back</button></p></div>` : ''}`;
+}
+let openPan = null, panT = 0, wasOpen = null, mouse = {};
+page.addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY }; });
+function openIn(p) {
+  if (p === openPan) return; openPan?.classList.remove('open'); openPan = p; if (!p || by.get(p.dataset.id)?.starter) return; p.classList.add('open');
+  setTimeout(() => { if (openPan !== p || !p.isConnected) return; const r = p.closest('.rail'), a = p.getBoundingClientRect(), b = r.getBoundingClientRect(), over = a.right - b.right + 16, under = a.left - b.left - 16; if (over > 0) r.scrollBy({ left: Math.min(over, under), behavior: glide() }); else if (under < 0) r.scrollBy({ left: under, behavior: glide() }); }, LITE ? 0 : 430);
+}
+const ends = r => { const [p, n] = $$('.arr', r.parentNode); if (p) { p.disabled = r.scrollLeft < 8; n.disabled = r.scrollLeft + r.clientWidth > r.scrollWidth - 8; } };
+page.addEventListener('scroll', e => { if (e.target.classList?.contains('rail')) ends(e.target); }, true);
+page.addEventListener('pointerover', e => { const r = e.target.closest('.row')?.querySelector('.rail'); if (r) ends(r); if (e.pointerType !== 'mouse' || (e.clientX === mouse.x && e.clientY === mouse.y)) return; mouse = { x: e.clientX, y: e.clientY }; clearTimeout(panT); const p = e.target.closest('.pan'); if (p) panT = setTimeout(() => openIn(p), 220); });
+page.addEventListener('pointerleave', () => clearTimeout(panT));
+page.addEventListener('pointerdown', () => { wasOpen = openPan; });
+page.addEventListener('focusin', e => { const p = e.target.closest('.pan'); if (p) openIn(p); });
+page.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.enj) return enjoy(d.enj, b);
+  if (d.go) return setView(d.go); if (d.open) return openSheet(d.open); if ('reset' in d) return resetFilters();
+  if ('unhide' in d) { for (const k in nope) waiting[k] = 0; nope = {}; keep(); flush(); taste.cache = null; return hold(drawEnjoyed); }
+  if (b.classList.contains('arr')) { const r = $('.rail', b.parentNode); return r.scrollBy({ left: r.clientWidth * .8 * (b.classList.contains('n') ? 1 : -1), behavior: glide() }); }
+  if (b.classList.contains('hit')) { const p = b.closest('[data-id]'), t = by.get(p.dataset.id); if (t.starter) return enjoy(t.id, b); return e.detail === 0 || wasOpen === p || !p.classList.contains('pan') ? openSheet(t.id) : openIn(p); }
+  if (d.q) { D[d.q] = d.a; store.set('affiche.decide', D); $$(`[data-q="${d.q}"]`).forEach(x => x.setAttribute('aria-pressed', x === b)); return fan(); }
+  if (d.day) { const x = $('#d' + d.day); if (x) { const st = $('.strip', page); page.scrollTo({ top: page.scrollTop + x.getBoundingClientRect().top - page.getBoundingClientRect().top - st.offsetHeight, behavior: glide() }); $('.hit', x)?.focus({ preventScroll: true }); } return; }
+  if (d.later) return saveLater(d.later); if ('pick' in d) return decide(); if ('again' in d) return hold(() => drawDecide(true));
+});
+
+/* ---------- decide: one good answer instead of a hundred covers ---------- */
+let D = { mood: 'any', time: 'any', type: 'any', ...store.get('affiche.decide', {}) }, shown = [], current = null;
+const MOODS = [['any', 'Surprise me'], ['Easy watch', 'Easy watch'], ['Laugh', 'A laugh'], ['Edge of your seat', 'Edge of my seat'], ['Feel something', 'Feel something'], ['Make me think', 'Make me think'], ['Epic', 'Something big'], ['Family', 'With the kids']];
+const TIMES = [['any', 'Any length'], ['60', 'Under an hour'], ['110', 'Under two hours'], ['long', 'All evening']];
+const inTime = t => D.time === 'any' || (D.time === 'long' ? t.type === 'series' || !t.minutes || t.minutes >= 110 : t.type === 'series' ? !t.minutes || t.minutes <= +D.time : t.minutes ? t.minutes <= +D.time + 10 : false);
+function drawDecide(ask) {
+  if (current && !ask) return showPick();
+  current = null; const q = (k, name, o) => `<fieldset class="q"><legend>${name}</legend><div class="opts">${o.map(([v, l]) => `<button data-q="${k}" data-a="${v}" aria-pressed="${D[k] === v}">${l}</button>`).join('')}</div></fieldset>`;
+  page.innerHTML = `<div class="dec"><div><h2>Don’t know what to watch?</h2>${q('mood', 'What do you feel like?', MOODS)}${q('time', 'How long have you got?', TIMES)}${q('type', 'Film or series?', [['any', 'Either'], ['film', 'Film'], ['series', 'Series']])}<div class="end"><button class="go" data-pick>Pick for me</button><span id="fit"></span></div></div><div class="fan" id="fan" aria-live="polite"></div></div>`; fan();
+}
+function fan() { // a hand of the likeliest covers, so you see your answers working
+  const f = $('#fan'); if (!f) return; const [c, loose] = candidates(true), top = [...c].sort((a, b) => fitness(b) + quality(b) / 30 - fitness(a) - quality(a) / 30).slice(0, 5);
+  f.innerHTML = top.map((t, i) => `<div class="c" style="${tint(t)};transform:rotate(${(i - (top.length - 1) / 2) * 11}deg)">${cover(t, 'portrait')}</div>`).join('') ; $('#fit').textContent = !c.length ? 'No titles left. Check your filters.' : loose ? 'No exact match, but close ones' : `${c.length} title${c.length === 1 ? '' : 's'} fit`;
+}
+function candidates(peek) {
+  const P = pool().filter(t => !liked(t)), ok = t => (D.mood === 'any' || t.moods.includes(D.mood)) && (D.type === 'any' || t.type === D.type);
+  let c = P.filter(t => ok(t) && inTime(t)), loose = ''; if (!c.length) { c = P.filter(ok); loose = 'Nothing that short fits, so this is the closest match.'; } if (!c.length) { c = P; loose = 'Nothing fits all of that, so this is our best guess.'; }
+  let left = c.filter(t => !shown.includes(t.id)); if (!left.length) { if (!peek) shown = []; left = c; } return [peek ? c : left, loose];
+}
+function decide() {
+  const [c, loose] = candidates(); if (!c.length) return say('No titles to choose from. Check your filters.');
+  const s = c.map(t => [Math.exp((fitness(t) + (quality(t) - 70) / 30 + (isNew(t) ? .25 : 0) + (t.key in later ? .6 : 0)) * 1.6), t]).sort((a, b) => b[0] - a[0]).slice(0, 14); let r = Math.random() * s.reduce((a, x) => a + x[0], 0), t = s[0][1]; for (const [w, x] of s) if ((r -= w) <= 0) { t = x; break; }
+  shown.push(t.id); current = { id: t.id, loose };
+  if (LITE || matchMedia('(prefers-reduced-motion:reduce)').matches) return showPick(true);
+  const reel = [...pool()].sort(() => Math.random() - .5).slice(0, 9); reel.push(t); page.scrollTop = 0; page.innerHTML = `<div class="spin" aria-hidden="true"><div class="reel" style="${tint(t)}"></div></div>`; let i = 0;
+  const tick = () => { const box = $('.reel'); if (!box || view !== 'decide') return; const x = reel[i++]; box.style.cssText = tint(x); box.innerHTML = cover(x, 'portrait'); setTimeout(i < reel.length ? tick : () => view === 'decide' && current && box.isConnected && showPick(true), i < reel.length ? 55 + i * 17 : 420); }; tick();
+}
+const startLine = t => `Start now and ${t.type === 'series' ? 'one episode ends' : 'it ends'} around <b>${endsAt(t)}</b>`;
+function showPick(fresh) {
+  const t = by.get(current.id); if (!t) return drawDecide(true);
+  const why = [t.key in later && 'You saved it for later', taste().n && because(t), rankLine(t), t.rt >= 80 && `${t.rt}% of critics on Rotten Tomatoes liked it`, t.rt == null && t.imdb >= 7.4 && `${t.imdb} on IMDb`, isNew(t) && (t.live ? 'Just released' : `New on ${t.platforms[0]}`)].filter(Boolean).slice(0, 3);
+  page.innerHTML = `<section class="pick" style="${tint(t)}">${cover(t, 'landscape').replace(/<\/div>$/, '</div>')}<div class="in">${current.loose ? `<p>${current.loose}</p>` : ''}<h2 id="pk"${t.title.length > 26 ? ' class="long"' : ''}>${esc(t.title)}</h2><p>${esc(facts(t))}, on ${esc(t.platforms.join(' or '))}</p><p class="syn">${esc(t.synopsis)}</p>${endsAt(t) ? `<p class="ends">${startLine(t)}</p>` : ''}<div class="because">${why.map(w => `<span>${esc(w)}</span>`).join('')}</div><div class="acts">${watch(t)}<button class="btn two" data-open="${t.id}">Trailer and details</button><button class="btn two" data-pick aria-describedby="pk">Something else</button>${laterBtn(t)}<button class="btn two" data-again>Change my answers</button></div></div></section>`;
+  page.scrollTop = 0; if (fresh) $('[data-pick]', page).focus({ preventScroll: true });
+}
+
+/* ---------- where to press play ---------- */
+const WATCH = { 'Netflix': q => `https://www.netflix.com/search?q=${q}`, 'Prime Video': q => `https://www.primevideo.com/search?phrase=${q}` };
+const watch = t => { const p = home(t), q = encodeURIComponent(t.title_fr || t.title); return `<a class="btn" href="${esc(WATCH[p] ? WATCH[p](q) : t.providers?.link || `https://www.justwatch.com/fr/recherche?q=${q}`)}" target="_blank" rel="noopener">${p ? `${WATCH[p] ? 'Watch' : 'Find it'} on ${esc(p)}` : 'Where to watch'}</a>`; };
+
+/* ---------- details ---------- */
+async function openSheet(id) {
+  const t = by.get(id); if (!t) return; drawSheet(t); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; $('.acts .btn', sheet)?.focus();
+  if (live && window.Live && !t.detailed) try { await Live.details(t); t.detailed = true; if (sheet.open && sheet.dataset.id === id) { const y = sheet.scrollTop, all = () => $$('button,a', sheet), n = all().indexOf(document.activeElement); drawSheet(t); if (n >= 0) (all()[n] || all()[0]).focus({ preventScroll: true }); sheet.scrollTop = y; } } catch {}
+}
+function drawSheet(t) {
+  const ahead = !!t.date && daysTo(t.date) > 0;
+  const q = encodeURIComponent(t.title), L = t.links || {}, yt = (/^https?:/i.test(L.trailer || '') && L.trailer) || `https://www.youtube.com/results?search_query=${encodeURIComponent(`${t.title} ${t.year || ''} ${t.type === 'series' ? 'series ' : ''}official trailer`)}`;
+  const links = [['Letterboxd', t.type === 'film' && (L.letterboxd || `https://letterboxd.com/search/films/${q}/`)], ['Trakt', L.trakt || `https://trakt.tv/search?query=${q}`], ['Rotten Tomatoes', L.rt || `https://www.rottentomatoes.com/search?search=${q}`], ['IMDb', L.imdb || `https://www.imdb.com/find/?q=${q}&s=tt`], ['JustWatch', t.providers?.link || `https://www.justwatch.com/fr/recherche?q=${encodeURIComponent(t.title_fr || t.title)}`]].filter(x => /^https?:/i.test(x[1]));
+  const like = pool().filter(x => x !== t).map(x => [kinship(t, x) + (quality(x) - 70) / 80, x]).sort((a, b) => b[0] - a[0]).slice(0, 6).map(x => x[1]);
+  const dl = [['On', t.platforms.join(', ')], ['Ranking', t.ranks.filter(r => !/TMDB/.test(r.source)).sort((a, b) => a.pos - b.pos).slice(0, 2).map(r => `Number ${r.pos} on ${r.platform} (${r.source})`).join('; ')], [t.live ? 'Released' : 'Arrived', t.released && new Date(t.released + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })], ['Genre', t.genres.join(', ')], ['In French', t.title_fr], ['Directed by', t.director], ['Created by', Array.isArray(t.creators) ? t.creators.join(', ') : t.creators], ['With', t.cast?.slice?.(0, 4).map(c => c.name || c).join(', ')]].filter(x => x[1]);
+  sheet.dataset.id = t.id; sheet.style.cssText = tint(t);
+  sheet.innerHTML = `<button class="close" data-x>Back</button><div class="in"><div class="art">${cover(t, 'portrait')}</div><div class="txt"><h2>${esc(t.title)}</h2><p>${esc(facts(t))}</p>${(taste().n && because(t)) || line(t) ? `<p class="why">${esc((taste().n && !liked(t) && because(t)) || line(t))}</p>` : ''}<p class="syn">${esc(t.synopsis)}</p>${ahead ? `<p class="ends">On ${esc(t.platforms.join(' and '))} <b>${longDate(t.date)}</b></p>` : `<div class="big">${scores(t)}</div>`}${!ahead && endsAt(t) ? `<p class="ends">${startLine(t)}</p>` : ''}
+    <div class="acts">${ahead ? laterBtn(t).replace('btn two', 'btn') : watch(t)}<a class="btn two" href="${esc(yt)}" target="_blank" rel="noopener" data-yt="${esc(t.trailerKey || '')}">Watch the trailer</a>${ahead && !(t.year && t.year < 2026 && !(t.season > 1)) ? '' : `<button class="btn two act" data-enj="${t.id}" aria-pressed="${liked(t)}">${BRAND.icon}<span>${liked(t) ? 'Enjoyed' : 'I enjoyed this'}</span></button>`}${ahead ? '' : laterBtn(t)}<button class="btn two" data-copy>Copy title</button><button class="btn two" data-no>Not for me</button></div>
+    <dl>${dl.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${live ? '<p style="color:#bdbdbd;font-size:14px">Streaming availability by JustWatch.</p>' : ''}<p>${links.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" style="display:inline-block;padding:9px 18px 9px 0">${n}</a>`).join('')}</p>
+    ${like.length ? `<h3 style="font-size:20px;margin-top:6px">In the same spirit</h3><div class="like">${like.map(x => `<div style="${tint(x)}">${cover(x, 'portrait')}<button class="hit" data-open="${x.id}" aria-label="${esc(x.title)}"></button></div>`).join('')}</div>` : ''}</div></div>`;
+}
+sheet.addEventListener('click', e => {
+  const b = e.target.closest('button,a'); if (!b) return; const d = b.dataset;
+  if ('x' in d) return sheet.close(); if (d.open) return openSheet(d.open); if (d.enj) return enjoy(d.enj, null); if (d.later) return saveLater(d.later); if ('no' in d) return notForMe(sheet.dataset.id);
+  if ('copy' in d) { const t = by.get(sheet.dataset.id); const done = () => say('Title copied. Paste it into Plezy or Plex.'), old = () => { const i = document.createElement('textarea'); i.value = t.title; sheet.append(i); i.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} i.remove(); b.focus(); ok ? done() : say('Copying is blocked here.'); }; navigator.clipboard ? navigator.clipboard.writeText(t.title).then(done, old) : old(); return; } // a phone on http has no clipboard object
+  if (d.yt && !HOSTED && location.protocol.startsWith('http')) { e.preventDefault(); $('.art', sheet).innerHTML = `<iframe class="player" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(d.yt)}?autoplay=1" allow="autoplay; fullscreen; encrypted-media" allowfullscreen title="Trailer"></iframe>`; }
+});
+$$('dialog').forEach(d => d.addEventListener('close', () => { if (d.contains(sayEl)) scope().append(sayEl); }));
+sheet.addEventListener('close', () => { if (view === 'wall' && focus && els[focus]) $('.hit', els[focus]).focus({ preventScroll: true }); const f = $('.player'); if (f) f.remove(); });
+
+/* ---------- search ---------- */
+const plain = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+let findT = 0;
+$('#bFind').onclick = () => { $('#find').innerHTML = `<button class="close" data-x>Close</button><div class="top"><label class="sr" for="q">Search titles, genres or moods</label><input id="q" type="search" placeholder="Title, genre or mood" autocomplete="off" spellcheck="false"></div><p class="note" role="status" id="qn"></p><div class="res" id="qr"></div>`; $('#find').showModal(); $('#q').focus(); results(''); };
+function results(q) {
+  const w = plain(q).split(/\s+/).filter(Boolean), hit = t => { const a = plain([t.title, t.title_fr].join(' ')), b = plain([...t.genres, ...t.moods, ...t.platforms, t.year, t.type].join(' ')), c = plain(t.synopsis); return w.reduce((s, x) => s < 0 ? s : a.startsWith(x) ? s + 6 : a.includes(x) ? s + 4 : b.includes(x) ? s + 2 : c.includes(x) ? s + 1 : -99, 0); };
+  const r = w.length ? [...T, ...U].map(t => [hit(t), t]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0] || heat(a[1]) - heat(b[1])).map(x => x[1]) : mix(pool().sort((a, b) => heat(a) - heat(b))).slice(0, 18);
+  const show = (x, more) => { $('#qn').textContent = w.length ? x.length ? `${x.length} found` : 'Nothing here with that name.' : 'Popular right now'; $('#qr').innerHTML = x.slice(0, 40).map(t => `<div style="${tint(t)}">${cover(t, 'portrait')}<button class="hit" data-open="${t.id}" aria-label="${esc(t.title)}, ${esc(facts(t))}${t.date ? ', ' + arrives(t) : ''}"></button>${t.date ? `<span class="when">${arrives(t)}</span>` : ''}</div>`).join(''); };
+  show(r); clearTimeout(findT);
+  if (live && window.Live && q.trim().length > 1) findT = setTimeout(async () => { try { const x = (await Live.search(q)).map(fill).filter(t => !r.some(y => y.key === t.key)); x.forEach(t => by.has(t.id) || by.set(t.id, t)); if ($('#q')?.value === q) { const id = document.activeElement?.closest('#qr') && document.activeElement.dataset.open; show([...r, ...x]); if (id) $$('#qr [data-open]').find(b => b.dataset.open === id)?.focus({ preventScroll: true }); } } catch {} }, 350);
+}
+$('#find').addEventListener('input', e => results(e.target.value));
+$('#find').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if ('x' in b.dataset) $('#find').close(); else if (b.dataset.open) openSheet(b.dataset.open); });
+
+/* ---------- about, data and the live version ---------- */
+const INFO = typeof META === 'undefined' ? {} : META;
+function source() { $('#src').innerHTML = `<span>${live ? 'Live from TMDB.' : `${pool().length} titles in France, ${INFO.auto ? 'updated' : 'checked'} ${esc(INFO.checked || '')}.${HOSTED ? ' Stand-in covers.' : ''}`} </span><button data-about>About</button>`; }
+function drawAbout() {
+  const c = store.get('affiche.live', {});
+  $('#about').innerHTML = `<div class="panel" style="min-height:100%;width:min(640px,100%)"><button class="close" data-x>Close</button><h2>About Affiche</h2>
+    <p>${INFO.auto && !live ? `This page refreshes itself twice a day, for France. Last time: ${esc(INFO.checked)}. ${esc(INFO.ranks)}` : live ? 'You are seeing live data and official posters.' : `Rankings, new arrivals and scores were read from ${esc(INFO.sources || 'public pages')} on ${esc(INFO.checked || '')}, for France. ${esc(INFO.ranks || '')}${HOSTED ? ' This page is not allowed to load pictures from other sites, so the covers are original stand-ins.' : ''}`}</p>
+    ${INFO.auto ? '' : HOSTED ? '<p style="margin-top:14px">The version for your own computer shows official posters, plays trailers and refreshes itself. It needs a free TMDB key.</p>' : `<fieldset class="q" style="margin-top:24px"><legend>Official posters and live data</legend><label for="kT">Your TMDB key</label><input class="fld" id="kT" type="password" autocomplete="off" value="${esc(c.key || '')}"><label for="kO">OMDb key, for Rotten Tomatoes scores (optional)</label><input class="fld" id="kO" type="password" autocomplete="off" value="${esc(c.omdb || '')}"><div class="acts"><button class="btn" data-save>Save and load</button>${c.key ? '<button class="btn two" data-forget>Forget the keys</button>' : ''}</div><p id="kM" role="status" style="margin-top:10px"></p><p style="color:#bdbdbd;font-size:15px;margin-top:8px">The keys stay in this browser and are only sent to TMDB and OMDb.</p></fieldset>`}
+    <p style="margin-top:22px;color:#bdbdbd;font-size:15px">This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability by JustWatch.</p>${HOSTED ? '' : '<p style="margin-top:12px"><a href="https://www.themoviedb.org" target="_blank" rel="noopener"><img id="tmdbLogo" alt="TMDB" height="18" onerror="this.remove()" src="https://www.themoviedb.org/assets/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg"></a></p>'}
+    <h2 style="margin-top:44px">Logo</h2><p>White with one colour, no background. Press a round icon to see the logo change when you enjoyed something.</p><div class="opts" style="margin-top:16px" role="group" aria-label="Accent colour">${Object.entries(COLOURS).map(([n, c]) => `<button data-colour="${n}" aria-pressed="${getComputedStyle(document.documentElement).getPropertyValue('--on').trim() === c}"><i class="dot" style="background:${c}"></i>${n}</button>`).join('')}</div><ul class="marks">${BRANDS.map((b, i) => `<li><div class="wordm">${b.word}</div><div class="try"><button class="enj" data-try aria-pressed="false" aria-label="Try the icon">${b.icon}</button><span>${esc(b.idea)}</span></div><button class="btn ${b === BRAND ? '' : 'two'}" data-brand="${b.id}" style="align-self:flex-start">${b === BRAND ? 'In use' : 'Use this one'}</button></li>`).join('')}</ul></div>`;
+}
+$('#src').onclick = e => { if (e.target.closest('[data-about]')) { drawAbout(); $('#about').showModal(); } };
+$('#about').onclick = async e => {
+  const b = e.target.closest('button'); if (e.target.id === 'about') return $('#about').close(); if (!b) return; const d = b.dataset;
+  if ('x' in d) return $('#about').close();
+  if ('try' in d) { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); b.classList.toggle('just', on); return; }
+  if (d.brand || d.colour) { useBrand(d.brand || BRAND.id, d.colour); saveLook(); const y = $('#about').scrollTop; drawAbout(); $(d.brand ? `[data-brand="${d.brand}"]` : `[data-colour="${d.colour}"]`, $('#about')).focus({ preventScroll: true }); $('#about').scrollTop = y; refresh(); return; }
+  if ('forget' in d) { store.set('affiche.live', {}); Live.forget?.(); catalogue(DATA, false); taste.cache = null; refresh(); source(); return drawAbout(); }
+  if ('save' in d) { const c = { key: $('#kT').value.trim(), omdb: $('#kO').value.trim() }, m = $('#kM'); if (!c.key) { m.textContent = 'Paste your TMDB key first.'; return; } m.textContent = 'Checking the key…'; b.disabled = true; try { Live.configure({ ...c, region: 'FR', language: 'en-GB' }); const r = await Live.test(); if (!r.ok) throw new Error(r.message); store.set('affiche.live', c); m.textContent = 'Key accepted. Loading today’s titles…'; await goLive(x => m.textContent = `Loading… ${x}`); $('#about').close(); say(`${T.length} titles loaded.`); } catch (err) { m.textContent = err.message || 'That did not work. Try again in a minute.'; } b.disabled = false; }
+};
+async function goLive(on) {
+  const items = await Live.load({ onUpdate: x => { catalogue(x, true); taste.cache = null; renew(); source(); }, onProgress: p => on?.(typeof p === 'object' ? `${p.done ?? ''}${p.total ? ' of ' + p.total : ''}` : p) }); if (!items?.length) throw new Error('TMDB answered, but with no titles.');
+  catalogue(items, true); taste.cache = null; refresh(); source();
+  Live.upcoming?.().then(x => { const k = t => slug(t.title) + t.type + (t.season || 1), had = new Set(COMINGS.map(k)); soon = [...COMINGS, ...x.filter(t => !had.has(k(t)))]; catalogue(T, true); if (view === 'coming') refresh(); }).catch(() => {});
+  (async () => { for (const s of S) { if (s.img) continue; try { const r = (await Live.search(s.title)).find(x => x.type === s.type && Math.abs((x.year || 0) - s.year) < 2); if (r?.img) { s.img = r.img; s.tmdb = r.tmdb; } } catch { break; } } if (view === 'enjoyed') drawEnjoyed(); })();
+}
+
+/* ---------- look ---------- */
+let BRAND = BRANDS[0], cheerT;
+const LOOK = 'affiche-look'; // the logo and colour you chose, kept with your favourites so every device shows them
+function saveLook() { store.set('affiche.brand', BRAND.id); store.set('affiche.lookSaved', 1); waiting[LOOK] = { kind: 'look', brand: BRAND.id, colour: store.get('affiche.colour') || 'Lime', at: Date.now() }; keep(); flush(); }
+function cheer() { const b = $('#brand'), c = $('.cheer', b); if (!c) return; b.classList.add('yes'); c.setAttribute('aria-pressed', 'true'); c.classList.remove('just'); void c.offsetWidth; c.classList.add('just'); clearTimeout(cheerT); cheerT = setTimeout(() => b.classList.remove('yes'), 1500); } // the logo enjoys it too
+const COLOURS = { Lime: '#dcff3c', Pink: '#ff3d7f', Tangerine: '#ff6a1f', Sky: '#4cc4ff' };
+function useBrand(id, colour) {
+  BRAND = BRANDS.find(b => b.id === id) || BRANDS[0]; const c = COLOURS[colour] || COLOURS[store.get('affiche.colour')] || COLOURS.Lime;
+  if (colour) store.set('affiche.colour', colour); document.documentElement.style.setProperty('--on', c); $('#brand').innerHTML = `${BRAND.word}<span class="enj cheer" aria-hidden="true">${BRAND.icon}</span>`;
+}
+
+/* ---------- views and keys ---------- */
+const VIEWS = ['wall', 'lists', 'decide', 'coming', 'enjoyed'];
+function setView(v, first) {
+  view = v; openIn(null); wall.hidden = v !== 'wall'; page.hidden = v === 'wall'; page.setAttribute('aria-label', v); $('#modes').hidden = v !== 'wall'; if (v !== 'wall') $('#pager').hidden = true; $('#hint').hidden = $('#pickMe').hidden = v !== 'wall';
+  $$('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  if (!first && location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v); page.scrollTop = 0; drawAsk(); refresh();
+}
+const rowName = r => r && $('h2', r)?.textContent;
+function hold(draw) { // a redraw must not lose the focused control, nor the place in a row
+  const a = document.activeElement, inside = field.contains(a) || page.contains(a) || $('#none').contains(a), id = a?.closest?.('.tile,.pan')?.dataset.id, kind = a?.classList.contains('enj') ? '.enj' : '.hit', home = rowName(a?.closest?.('.row')), at = {};
+  $$('.row', page).forEach(r => { const x = $('.rail', r)?.scrollLeft; if (x) at[rowName(r)] = x; });
+  draw();
+  const rows = $$('.row', page); rows.forEach(r => { const x = at[rowName(r)]; if (x) $('.rail', r).scrollLeft = x; });
+  if (!inside || a.isConnected || scope() !== document.body) return;
+  if (view === 'wall') return (els[focus] ? $('.hit', els[focus]) : $('#none button'))?.focus({ preventScroll: true });
+  const row = rows.find(r => rowName(r) === home), same = id && $$('.pan', row || page).find(x => x.dataset.id === id);
+  ((same && $(kind, same)) || (row && $('.hit', row)) || $('button', page))?.focus({ preventScroll: true });
+}
+let stale = false;
+const renew = () => { if ($$('dialog').some(d => d.open)) stale = true; else refresh(); }; // new data: now, or as soon as the open panel closes
+$$('dialog').forEach(d => d.addEventListener('close', () => { if (stale && scope() === document.body) { stale = false; refresh(); } }));
+function refresh() { hold(() => { openPan = null; if (view === 'wall') buildWall(true); else if (view === 'lists') drawLists(); else if (view === 'decide') drawDecide(); else if (view === 'coming') drawComing(); else drawEnjoyed(); }); }
+function resetFilters() { F = { type: 'all', mood: 'any', plats: [], good: false }; store.set('affiche.filters', F); drawFilters(); refresh(); source(); }
+$('nav').onclick = e => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); };
+$('#brand').onclick = () => { wallPage = 0; setView('wall'); };
+const fromHash = () => { const h = location.hash.slice(1); return h === 'pins' ? 'enjoyed' : VIEWS.includes(h) ? h : 'wall'; };
+addEventListener('hashchange', () => { if (fromHash() !== view) setView(fromHash()); });
+
+/* Arrow keys and TV remotes: move to the nearest control in that direction, wherever you are. */
+const scope = () => (sheet.open ? sheet : $$('dialog').find(d => d.open)) || document.body; // the sheet can lie on top of the search
+function step(dx, dy) {
+  const now = document.activeElement, inWall = view === 'wall' && now?.closest?.('.tile');
+  if (inWall && !now.classList.contains('enj') && (stepWall(dx, dy) || dx)) return true;
+  const root = scope(), rail = now?.closest?.('.rail');
+  if (view === 'wall' && root === document.body && els[focus] && (now?.closest?.('.tile .enj') || (dy > 0 && now?.closest?.($('#ask').hidden ? 'header' : '#ask') && !$$('#ask button').some(x => x.getBoundingClientRect().top > now.getBoundingClientRect().bottom - 6)) || (dy < 0 && now?.closest?.('footer')))) { $('.hit', els[focus]).focus({ preventScroll: true }); return true; } // the way back to the posters
+  if (rail && dx && now.classList.contains('hit')) { const cell = now.closest('.ranked') || now.closest('.pan'), to = cell[dx > 0 ? 'nextElementSibling' : 'previousElementSibling']; if (to) { const h = $('.hit', to); h.focus({ preventScroll: true }); to.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: glide() }); } return true; }
+  const a = now && now !== document.body && root.contains(now) ? now.getBoundingClientRect() : { left: 0, right: 0, top: 0, bottom: 0 }, vis = [...root.querySelectorAll('button,a[href],input')].filter(x => x !== now && !x.disabled && x.tabIndex >= 0 && x.getClientRects().length && !x.closest('[hidden]') && (root !== document.body || !x.closest('dialog')));
+  let b = null; for (const x of vis) { const r = x.getBoundingClientRect(); if (!r.width) continue; if (dy && x.closest('.rail') && (r.right < 20 || r.left > innerWidth - 20)) continue; const gap = dx > 0 ? r.left - a.right : dx < 0 ? a.left - r.right : dy > 0 ? r.top - a.bottom : a.top - r.bottom; if (gap < -6) continue; const side = dx ? Math.max(0, r.top - a.bottom, a.top - r.bottom) + Math.abs((r.top + r.bottom - a.top - a.bottom) / 2) * .15 : Math.max(0, r.left - a.right, a.left - r.right) + Math.abs(r.left - a.left) * .15, s = Math.max(0, gap) + side * 2.4; if (!b || s < b.s) b = { s, x }; }
+  if (!b) return false; b.x.focus({ preventScroll: true }); (b.x.closest('.row') || b.x).scrollIntoView({ block: b.x.closest('.row') ? 'center' : 'nearest', behavior: glide() }); return true;
+}
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; const typing = e.target.tagName === 'INPUT', m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (m) { if (typing && m[0]) return; if (view === 'wall' && scope() === document.body && !document.activeElement?.closest?.('header,footer,#ask,.tile') && focus) { e.preventDefault(); return $('.hit', els[focus]).focus({ preventScroll: true }); } if (step(...m)) e.preventDefault(); return; }
+  if (typing && !/^(GoBack|BrowserBack)$/.test(e.key)) return;
+  if (e.key === '/' && scope() === document.body) { e.preventDefault(); $('#bFind').click(); }
+  else if (e.key === 'e' || e.key === 'E') { const id = sheet.open ? sheet.dataset.id : document.activeElement?.closest?.('[data-id]')?.dataset.id; if (id && !e.repeat) enjoy(id, sheet.open ? null : document.activeElement); }
+  else if (e.key === 'GoBack' || e.key === 'BrowserBack' || e.key === 'Backspace') { const d = scope(); if (d !== document.body) { e.preventDefault(); d.close(); } }
+});
+
+/* Left alone on the wall, Affiche wanders from poster to poster, like a lobby screen. Any touch stops it. */
+let idleT = 0, wander = 0;
+const awake = () => { clearTimeout(idleT); clearInterval(wander); wander = 0; idleT = setTimeout(() => { if (LITE || matchMedia('(prefers-reduced-motion:reduce)').matches) return; wander = setInterval(() => { if (view !== 'wall' || document.hidden || $$('dialog').some(d => d.open) || list.length < 4) return; const o = list.filter(t => t.id !== focus && !pos[t.id]?.hide); setFocus(o[Math.floor(Math.random() * o.length)].id); }, 7000); }, 45000); };
+['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(n => addEventListener(n, awake, { passive: true })); awake();
+
+/* ---------- start ---------- */
+{ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = Covers.fontsHref; document.head.append(l); }
+const oldLook = store.get('affiche.brand'), oldColour = store.get('affiche.colour'); if (oldLook && !store.get('affiche.lookSaved') && (oldLook !== 'front-row' || oldColour)) { useBrand(oldLook, oldColour || 'Pink'); saveLook(); } else useBrand(oldLook === 'front-row' && !oldColour && !store.get('affiche.lookSaved') ? 'seat' : oldLook);
+catalogue(DATA, false); drawFilters(); setMode(mode); setView(fromHash(), true); source();
+let lastW = 0; new ResizeObserver(() => { const w = wall.clientWidth; if (view !== 'wall' || !w) return; if ((lastW < 700) !== (w < 700) && lastW) buildWall(true); else { grid = null; layout(); } lastW = w; }).observe(wall);
+if (INFO.auto) document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - TODAY > 6 * 36e5 && !$$('dialog').some(d => d.open)) location.reload(); }); // left open since yesterday: fetch today's titles
+if (!HOSTED && !INFO.auto && window.Live) { const c = store.get('affiche.live', {}); if (c.key) { Live.configure({ ...c, region: 'FR', language: 'en-GB' }); goLive().then(() => { const m = Live.status?.().message; if (m) say(m); }).catch(e => say(`${e.message || 'No connection to TMDB.'} Showing the saved selection.`)); } if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {}); }
+
+/* Hosted: what you enjoyed is kept in your own private space, so it follows you from computer to phone. */
+(async () => {
+  const [db, user] = await Promise.all([window.claude?.use?.('db'), window.claude?.use?.('user')]); if (!db || !user) return;
+  const id = await user.id(); if (!id) return; const doc = k => db.doc(`data/users/${id}/${k}`);
+  cloud = { set: (k, v) => doc(k).set(v), del: k => doc(k).delete() };
+  db.collection('data/users/' + id).onSnapshot(s => {
+    if (s.metadata?.fromCache) return; const a = {}, b = {}, c = {}; s.docs.forEach(d => { const v = d.data(); if (v?.kind === 'pin') a[d.id] = +v.at || 1; else if (v?.kind === 'no') b[d.id] = +v.at || 1; else if (v?.kind === 'later') c[d.id] = +v.at || 1; });
+    const look = s.docs.find(d => d.id === LOOK)?.data(); if (look && !waiting[LOOK] && (look.brand !== BRAND.id || look.colour !== store.get('affiche.colour'))) { useBrand(look.brand, look.colour); store.set('affiche.brand', BRAND.id); store.set('affiche.lookSaved', 1); renew(); if ($('#about').open) drawAbout(); }
+    for (const [k, v] of Object.entries(waiting)) { if (k === LOOK) continue; delete a[k]; delete b[k]; delete c[k]; if (v) (v.kind === 'no' ? b : v.kind === 'later' ? c : a)[k] = v.at ?? v; }
+    const same = (x, y) => JSON.stringify(Object.entries(x).sort()) === JSON.stringify(Object.entries(y).sort()); if (same(a, likes) && same(b, nope) && same(c, later)) return;
+    likes = a; nope = b; later = c; taste.cache = null; keep(); if (!(view === 'decide' && current)) renew();
+  }, () => {});
+  flush();
+})().catch(() => {});
+}

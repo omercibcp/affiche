@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Affiche</title>
+<meta name="claude:search" content="A film and series discovery app for people who want to watch something and don't know what. It shows what is popular and new on the big streaming platforms in France as a full-screen poster wall, as rows of landscape covers, or as a single pick chosen for you. Saying what you enjoyed shapes a personal list. Black, sleek, white type with one lime accent; works with mouse, touch, keyboard or TV remote.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="brand.css">
+</head>
+<body>
+<header>
+  <button class="brand" id="brand" aria-label="Affiche, home"></button>
+  <nav aria-label="Main">
+    <button data-v="wall">Wall</button><button data-v="lists">Lists</button><button data-v="decide">Decide</button><button data-v="coming">Coming</button><button data-v="enjoyed">Enjoyed</button>
+  </nav>
+  <div class="tools">
+    <button id="bFind" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/></svg></button>
+    <button id="bFilt" aria-label="Filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h8M17 7h4M3 17h4M13 17h8"/><circle cx="14" cy="7" r="2.500"/><circle cx="10" cy="17" r="2.500"/></svg><span>Filters</span><i id="nFilt" hidden></i></button>
+  </div>
+</header>
+<section id="ask" aria-label="Your platforms" hidden></section>
+<main id="wall" tabindex="-1" aria-label="Poster wall"><div id="field"></div><div id="none" hidden></div></main>
+<main id="page" tabindex="-1" hidden></main>
+<footer>
+  <div class="seg" id="modes" role="group" aria-label="Wall layout"></div>
+  <div class="pager" id="pager"><button data-pg="-1" aria-label="Previous wall">‹</button><span id="pgn"></span><button data-pg="1" aria-label="Next wall">›</button></div>
+  <button id="pickMe">Can’t decide? <b>Pick for me</b></button><p id="hint"></p><p id="src"></p>
+</footer>
+<div id="say" role="status"></div>
+<dialog id="sheet" aria-label="Title details"></dialog>
+<dialog id="filt" aria-label="Filters"></dialog>
+<dialog id="find" aria-label="Search"></dialog>
+<dialog id="about" aria-label="About"></dialog>
+<script src="covers.js"></script>
+<script src="data.js"></script>
+<script src="coming.js"></script>
+<script src="starters.js"></script>
+<script src="brand.js"></script>
+<script src="live.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
