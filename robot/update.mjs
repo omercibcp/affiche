@@ -53,7 +53,8 @@ for (const kind of ['film', 'series']) try {
 } catch (e) { say(`::warning::Netflix's ${kind} ranking could not be read (${e.message}). Its titles are sorted by popularity today.`); }
 
 // 3. Details: trailer, running time, cast, and whether it really is part of a subscription
-const best = t => Math.min(99, ...t.ranks.map(r => r.pos)) - (t.top ? 100 : 0) - (t.is_new ? 12 : 0) - (t.tmdb.score - 7) * 3;
+const fair = t => (t.tmdb.score * t.tmdb.votes + 6.4 * 120) / (t.tmdb.votes + 120); // a 9.0 from ten people is not a 9.0
+const best = t => Math.min(99, ...t.ranks.map(r => r.pos)) - (t.top ? 100 : 0) - (t.is_new ? 12 : 0) - (fair(t) - 6.4) * 4;
 T = T.sort((a, b) => best(a) - best(b)).slice(0, MAX);
 await pool(T, 6, async t => { const p = [...t.platforms], released = t.released; await Live.details(t); if (!t.platforms?.length && t.top) t.platforms = p; if (t.top && !t.platforms.includes('Netflix')) t.platforms.unshift('Netflix'); t.released ||= released; });
 T = T.filter(t => t.platforms?.length && t.synopsis);
@@ -66,7 +67,7 @@ await pool(hand, 6, async c => { // borrow the official picture
   const t = { ...c, links: {}, ranks: [], tmdb: null, season: null }; const hit = (await Live.search(c.title)).find(x => x.type === c.type && [x.title, x.title_fr].some(n => n && [c.title, c.title_fr].some(m => m && plain(m) === plain(n))) && (!c.year || !x.year || Math.abs(x.year - c.year) < 2)); if (hit) { c.img = hit.img; c.tmdb = hit.tmdb; }
 });
 for (const c of hand) { const i = C.findIndex(x => same(x, c)); if (i < 0) C.push(c); else C[i] = { ...C[i], ...c, img: C[i].img || c.img }; } // a date announced for France wins
-C = C.filter(c => c.synopsis).sort((a, b) => a.date.localeCompare(b.date));
+C = C.filter(c => c.synopsis && c.genres?.length).sort((a, b) => a.date.localeCompare(b.date));
 
 // 5. Scores, remembered between days so that the free OMDb allowance is enough
 if (omdb) {
