@@ -464,17 +464,21 @@
     var out = [], late = [];
     function add(to, g) { if (out.indexOf(g) < 0 && late.indexOf(g) < 0) to.push(g); }
     (keywords || []).forEach(function (k) { var g = KEYWORDS[String(k).toLowerCase()]; if (g) add(out, g); });
+    var said = " " + (keywords || []).join(" ").toLowerCase() + " ", magic = /magic|wizard|witch|dragon|sword|fairy|vampire|demon|mytholog|supernatural/.test(said), science = /space|alien|robot|future|science fiction|time travel|dystopia|artificial intelligence|android|spaceship/.test(said);
     (list || []).forEach(function (id) {
+      if (id === 10765 && magic !== science) return add(out, magic ? "Fantasy" : "Sci-fi"); // TMDB has one genre for both
       (GENRES[id] || []).forEach(function (g) { add(g === "Drama" ? late : out, g); }); // "Drama" says least, so it goes last
     });
     return out.concat(late).slice(0, 3);
   }
 
+  function forKids(ids) { return ids.indexOf(10762) >= 0 || (ids.indexOf(16) >= 0 && ids.indexOf(10751) >= 0); }
+
   function moodsOf(genres, type, minutes) {
     function has() { for (var i = 0; i < arguments.length; i++) if (genres.indexOf(arguments[i]) >= 0) return true; return false; }
     var out = [], dark = has("Crime", "Thriller", "Horror", "Mystery", "War");
     function add(m) { if (out.length < 2 && out.indexOf(m) < 0) out.push(m); }
-    var brief = minutes ? (type === "film" ? minutes <= 100 : minutes <= 35) : false;
+    var brief = minutes ? (type === "film" ? minutes <= 105 : minutes <= 45) : false;
     var lengthy = !!minutes && type === "film" && minutes >= 150;
     if (has("Family")) add("Family");
     if (lengthy && has("Action", "Adventure", "Fantasy", "Sci-fi", "War", "History", "Western")) add("Epic");
@@ -482,7 +486,7 @@
     if (!dark && has("Comedy", "Romance", "Animation", "Family") && (brief || (!minutes && !has("Drama")))) add("Easy watch");
     if (has("Thriller", "Horror", "Heist") || (has("Crime") && has("Mystery", "Action"))) add("Edge of your seat");
     if (has("Adventure", "Fantasy", "War") || (has("Sci-fi", "Action") && !out.length)) add("Epic");
-    if (has("Documentary", "History", "Political", "Biopic", "Mystery")) add("Make me think");
+    if (has("Documentary", "History", "Political", "Biopic")) add("Make me think");
     if (has("Drama", "Romance", "Music", "Sport", "Period")) add("Feel something");
     if (has("Crime")) add("Edge of your seat");
     if (!out.length && genres.length) add("Easy watch");
@@ -575,8 +579,8 @@
       released_kind: "TMDB release date",
       is_new: recent ? type : null,
       genres: genres, moods: moodsOf(genres, type, null), runtime: null, minutes: null,
-      synopsis: shorten(item.overview, 34),
-      why: votes >= 200 && score >= 7.5 ? score.toFixed(1) + " from " + votes + " TMDB voters" : null,
+      synopsis: shorten(item.overview, 60),
+      why: null, kids: forKids(item.genre_ids || []),
       rt: null, imdb: null, ranks: [], setting: "",
       links: links,
       img: poster || back ? {
@@ -601,7 +605,7 @@
     var t = Object.assign({
       title_fr: null, year: null, season: null, platforms_checked: false, released: null, released_kind: "TMDB release date",
       is_new: null, runtime: null, minutes: null, why: null, rt: null, imdb: null, setting: "", img: null,
-      weak: false, weak_reason: null, unrated: false, live: true
+      weak: false, weak_reason: null, unrated: false, live: true, kids: false
     }, c);
     t.links = linksFor(t.type, t.tmdb.id);
     t.sources = [t.links.tmdb];
@@ -824,7 +828,7 @@
     await setupImages();
     var d = await tmdb("/" + kind(type) + "/" + id, {
       language: cfg.language,
-      append_to_response: ["videos", "external_ids", "images", "watch/providers", "credits", "translations", "keywords",
+      append_to_response: ["videos", "external_ids", "images", "watch/providers", "credits", "translations", "keywords", "recommendations",
         film ? "release_dates" : "content_ratings"].join(","),
       include_image_language: langs.concat("null").join(","),
       include_video_language: langs.join(",") // documented for series only; for films the second request below makes up for it
@@ -935,6 +939,8 @@
 
     p.genres = genresOf((d.genres || []).map(function (g) { return g.id; }), names(d.keywords && (d.keywords.keywords || d.keywords.results) || []));
     p.moods = moodsOf(p.genres, type, p.minutes);
+    p.kids = forKids((d.genres || []).map(function (g) { return g.id; }));
+    p.rel = (d.recommendations && d.recommendations.results || []).slice(0, 20).map(function (x) { return x.id; }); // people who liked this also liked
 
     p.trailer = trailer;
     p.trailerKey = trailer ? trailer.key : null;
@@ -968,11 +974,11 @@
   function apply(t, p) {
     var id = t.tmdb.id, l = linksFor(t.type, id), links = t.links = t.links || {};
     ["runtime", "minutes", "season", "title_fr", "year"].forEach(function (k) { if (p[k] != null && (t.live || t[k] == null)) t[k] = p[k]; });
-    ["trailer", "providers", "certification", "director", "directors", "creators", "cast", "overview", "imdb_id", "seasons", "next_episode"].forEach(function (k) {
+    ["trailer", "providers", "certification", "director", "directors", "creators", "cast", "overview", "imdb_id", "seasons", "next_episode", "kids", "rel"].forEach(function (k) {
       if (p[k] !== undefined) t[k] = p[k];
     });
     if (p.trailerKey || !t.trailerKey) t.trailerKey = p.trailerKey;
-    if (!t.synopsis) t.synopsis = shorten(p.overview, 34);
+    if (!t.synopsis) t.synopsis = shorten(p.overview, 60);
     if (t.live) {
       t.released = p.released;
       if (p.genres.length) { t.genres = p.genres; t.moods = p.moods; }

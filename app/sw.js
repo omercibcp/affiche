@@ -5,7 +5,7 @@
   Raise VERSION when a file is renamed or removed. Changed files are picked up by themselves.
 */
 "use strict";
-const VERSION = "affiche-shell-4";
+const VERSION = "affiche-shell-5";
 const SHELL = ["./", "index.html", "app.css", "brand.css", "covers.js", "data.js", "coming.js", "starters.js", "brand.js", "live.js", "app.js",
   "manifest.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png"];
 const SHELL_FILE = /\.(html|css|js|webmanifest|png|svg|ico|woff2)$/;
@@ -41,6 +41,6 @@ async function fresh(request, page, url) {
   network.catch(() => {});
   const kept = await cache.match(request, { ignoreSearch: page }) || (page ? await cache.match("./") || await cache.match("index.html") : undefined);
   if (!kept) return network;
-  const slow = new Promise(resolve => setTimeout(resolve, 3000, kept));
+  const slow = new Promise(resolve => setTimeout(resolve, /(data|coming|starters)\.js$/.test(url.pathname) ? 8000 : 3000, kept));
   return Promise.race([network.catch(() => kept), slow]);
 }
