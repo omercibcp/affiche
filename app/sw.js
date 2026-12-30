@@ -5,7 +5,7 @@
   Raise VERSION when a file is renamed or removed. Changed files are picked up by themselves.
 */
 "use strict";
-const VERSION = "affiche-shell-3";
+const VERSION = "affiche-shell-4";
 const SHELL = ["./", "index.html", "app.css", "brand.css", "covers.js", "data.js", "coming.js", "starters.js", "brand.js", "live.js", "app.js",
   "manifest.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png"];
 const SHELL_FILE = /\.(html|css|js|webmanifest|png|svg|ico|woff2)$/;
@@ -34,7 +34,7 @@ self.addEventListener("fetch", event => {
 // The newest version if it comes within three seconds, otherwise the kept one.
 async function fresh(request, page, url) {
   const cache = await caches.open(VERSION);
-  const network = fetch(request).then(answer => {
+  const network = fetch(request, { cache: 'no-cache' }).then(answer => {
     if (answer.ok && answer.type === "basic" && !url.search) cache.put(request, answer.clone()).catch(() => {});
     return answer;
   });

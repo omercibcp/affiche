@@ -1117,6 +1117,20 @@
     ["Paramount+", /paramount/i], ["Canal+", /canal/i], ["Arte", /\barte\b/i]];
   var WORLDWIDE = ["Netflix", "Prime Video", "Apple TV", "Disney+"]; // their own films open everywhere on the same day
 
+  // The platforms' own logos, as TMDB keeps them. Checked by name like above; a platform without one keeps its name in letters.
+  async function logos() {
+    var name = "logos", hit = loadEntry(name), out = {};
+    if (hit && Date.now() - hit.at < SETUP_TTL) return hit.data;
+    await setupImages();
+    await Promise.all(NETWORKS.filter(function (n) { return n[1] !== 49; }).map(function (n) { // 49 is HBO, the channel
+      return tmdb("/network/" + n[1], {}).then(function (r) {
+        if (n[2].test(r.name || "") && r.logo_path) out[n[0]] = image("logo", /\.svg$/i.test(r.logo_path) ? "original" : "w185", r.logo_path);
+      }, function () { /* letters will do */ });
+    }));
+    if (Object.keys(out).length) saveEntry(name, out);
+    return out;
+  }
+
   async function upcoming(options) {
     var o = options || {}, from = day(Date.now() + DAY), to = day(Date.now() + (o.days || 150) * DAY), language = cfg.language, found = {}, jobs = [];
     await setupImages();
@@ -1194,7 +1208,7 @@
   if (kept && kept.key) configure({ key: kept.key, omdb: kept.omdb || "", region: kept.region, language: kept.language });
 
   root.Live = {
-    configure: configure, settings: settings, test: test, load: load, details: details, search: search, similar: similar, upcoming: upcoming,
+    configure: configure, settings: settings, test: test, load: load, details: details, search: search, similar: similar, upcoming: upcoming, logos: logos,
     status: status, forget: forget, ageText: ageText, PLATFORMS: PLATFORMS.slice(), ATTRIBUTION: ATTRIBUTION,
     _: { readKey: readKey, matchProviders: matchProviders, genresOf: genresOf, moodsOf: moodsOf, pickTrailer: pickTrailer, judge: judge, shorten: shorten, retryAfter: retryAfter }
   };

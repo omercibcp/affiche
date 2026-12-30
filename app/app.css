@@ -290,3 +290,16 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
 @media(max-width:700px){.day{grid-template-columns:1fr;gap:10px;padding-top:18px}.day h3{flex-direction:row;align-items:baseline;gap:7px}.day h3 b{font-size:42px;margin:0}.soons{grid-template-columns:1fr 1fr;gap:14px 8px}.soon p{font-size:14px}.soon p b{font-size:16px}.soon .chips span{font-size:12px}nav button{font-size:15px;padding:0 2px}}
 @media(min-width:1700px){.strip button{width:64px;height:82px}.strip b{font-size:27px}.strip small{font-size:16px}.soon p{font-size:18px}.soon p b{font-size:21px}.day h3{font-size:21px}}
 .soon .cvl.top,.pan .cvl.top{top:27px}
+
+/* ---- platform logos: white, thin, no box ---- */
+.lg{display:block;width:3.5em;height:auto;max-height:1.9em;object-fit:contain;object-position:100% 100%;filter:brightness(0) invert(1)}
+.lg[data-p="Prime Video"],.lg[data-p="Disney+"]{width:3.4em}.lg[data-p="HBO Max"],.lg[data-p="Paramount+"],.lg[data-p="Canal+"]{width:4em}.lg[data-p="Apple TV"]{width:2.5em}.lg[data-p="Arte"]{width:2.8em}
+.lg[data-p="Canal+"]{filter:url(#unplate)} /* dark letters on a white plate: keep the letters, drop the plate */
+.tile .badge.logo{background:radial-gradient(farthest-side at 100% 100%,rgba(0,0,0,.62),rgba(0,0,0,.34) 48%,transparent);padding:2.1em .7em .65em 2.6em;border-radius:0;font-size:12px;line-height:1}
+.tile .badge.logo.up{background:radial-gradient(farthest-side at 0 0,rgba(0,0,0,.62),rgba(0,0,0,.34) 48%,transparent);padding:.65em 2.6em 2.1em .7em}
+.badge.logo .lg,.chips .logo .lg{opacity:.86}
+.slats .tile:not(.on) .badge.logo{background:linear-gradient(rgba(0,0,0,.6),transparent);padding:9px 6px 22px;display:flex;justify-content:center}.slats .tile:not(.on) .badge.logo .lg{width:100%;max-width:3.6em;object-position:50% 0}
+.slats.tall .tile:not(.on) .badge.logo{background:none;padding:0}
+.chips .logo{background:none;display:flex;align-items:center;gap:5px;padding:0 3px;text-shadow:0 1px 4px rgba(0,0,0,.8)}.chips .logo .lg{object-position:0 50%}
+.pan .art:has(~ .chips .logo)::after,.soon .art:has(~ .chips .logo)::after{content:"";position:absolute;inset:0 0 auto;height:44%;background:linear-gradient(rgba(0,0,0,.5),transparent);pointer-events:none}
+@media(min-width:1700px){.tile .badge.logo{font-size:15px}}
