@@ -10,14 +10,16 @@ A wall of films and series for people who don't know what to watch. It refreshes
 4. **Add the key.** Settings, Secrets and variables, Actions, New repository secret. Name: `TMDB_KEY`. Paste the key there and nowhere else.
 5. **Start it.** Actions, Update Affiche, Run workflow. A few minutes later the site is at `https://YOUR-NAME.github.io/affiche/`.
 
-Optional: a free OMDb key (https://www.omdbapi.com/apikey.aspx), saved the same way as `OMDB_KEY`, adds Rotten Tomatoes and IMDb scores.
+Optional: a free OMDb key (https://www.omdbapi.com/apikey.aspx), saved the same way as `OMDB_KEY`, adds IMDb scores and more Rotten Tomatoes scores, mostly for series.
 
 ## What the robot does
 
 - Runs at about 4:23 and 16:23, Paris time (GitHub can start it late).
 - Reads what is on each platform in France, official posters and trailers from TMDB.
 - Reads Netflix's own Top 10 for France from its public page. If that page changes, it falls back to popularity.
-- Reads release dates and adds them to the ones in `app/coming.js`.
+- Reads release dates and adds them to the ones in `app/coming.js`. What has just arrived stays for three weeks.
+- Reads Rotten Tomatoes scores from Wikidata, and remembers them in case Wikidata does not answer.
+- Remembers which films were already on each platform, so a film that joins one counts as new.
 - If the result looks wrong, it stops and the site keeps the last good version. GitHub emails you.
 
 ## Good to know
