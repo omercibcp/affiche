@@ -164,4 +164,7 @@ await fs.writeFile(path.join(dist, 'data.js'), `const META = ${JSON.stringify(me
 await fs.writeFile(path.join(dist, 'coming.js'), lines('COMING', C.map(slim)));
 await fs.writeFile(path.join(dist, 'starters.js'), lines('STARTERS', S));
 await remember('ids.json', JSON.parse(kept.get(IDS) || '{}'));
+// The version of the app's own files, so that every device fetches a new version whole and only when something changed.
+const { createHash } = await import('node:crypto'), stamp = createHash('sha256'); for (const f of (await fs.readdir(dist, { recursive: true })).sort()) if (/\.(html|css|js|woff2|webp|svg)$/.test(f) && !/^(data|coming|starters|sw)\.js$/.test(f)) stamp.update(f).update(await fs.readFile(path.join(dist, f)));
+const sw = await fs.readFile(path.join(dist, 'sw.js'), 'utf8'); await fs.writeFile(path.join(dist, 'sw.js'), sw.replace(/affiche-shell-[\w]+/, 'affiche-shell-' + stamp.digest('hex').slice(0, 10)));
 say('Website written to dist/.');
