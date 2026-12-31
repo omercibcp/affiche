@@ -34,7 +34,7 @@ const ok = await Live.test(); if (!ok.ok) throw new Error(ok.message);
 async function pool(items, size, work) { let i = 0, bad = 0; await Promise.all(Array.from({ length: size }, async () => { while (i < items.length) { const x = items[i++]; try { await work(x); } catch (e) { bad++; if (bad < 4) say('  skipped:', x.title, '-', e.message); } } })); return bad; }
 
 // 1. What is on the platforms
-const missing = () => Live.status().warnings.some(w => /did not load: (?!Trending\.)/.test(w)); let all = await Live.load({ force: true });
+const SMALL = ['Crunchyroll', 'MUBI', 'TF1+', 'M6+'], missing = () => Live.status().warnings.some(w => (/did not load: (.*)\.$/.exec(w)?.[1].split(', ') || []).some(p => p !== 'Trending' && !SMALL.includes(p))); let all = await Live.load({ force: true });
 for (let go = 1; go < 3 && missing(); go++) { await new Promise(r => setTimeout(r, +process.env.WAIT || 60000)); all = await Live.load({ force: true }); }
 if (missing()) throw new Error(`${Live.status().warnings.join(' ')} Nothing was changed.`); // half a list is worse than yesterday's
 let T = all.filter(t => t.img?.poster && !(t.tmdb.votes > 40 && t.tmdb.score < 5.6));
@@ -65,16 +65,16 @@ for (const kind of ['film', 'series']) try {
 // 3. Details: trailer, running time, cast, and whether it really is part of a subscription
 const fair = t => (t.tmdb.score * t.tmdb.votes + 6.4 * 120) / (t.tmdb.votes + 120); // a 9.0 from ten people is not a 9.0
 const best = t => Math.min(99, ...t.ranks.map(r => r.pos)) - (t.top ? 100 : 0) - (t.is_new ? 12 : 0) - (fair(t) - 6.4) * 4;
-const SMALL = ['Crunchyroll', 'MUBI', 'TF1+', 'M6+'], big = t => t.platforms.some(p => !SMALL.includes(p)); // the small ones come on top of the list, never instead of a title on a big one
+const big = t => t.platforms.some(p => !SMALL.includes(p)); // the small ones come on top of the list, never instead of a title on a big one
 T = T.sort((a, b) => best(a) - best(b)); T = [...T.filter(big).slice(0, MAX), ...SMALL.flatMap(p => T.filter(t => !big(t) && t.platforms[0] === p).slice(0, 45))];
 await pool(T, 6, async t => { const p = [...t.platforms], released = t.released; await Live.details(t); if (!t.platforms?.length && t.top) t.platforms = p; if (t.top && !t.platforms.includes('Netflix')) t.platforms.unshift('Netflix'); t.released ||= released; });
 T = T.filter(t => t.platforms?.length && t.synopsis);
 
 // When did a title join a platform? Remember what was there before; the first time, nothing counts as new.
 const joinFile = path.join(root, '.cache', 'joined.json'); let joined = null; try { joined = JSON.parse(await fs.readFile(joinFile, 'utf8')); } catch {}
-{ const first = !joined, day = today.toISOString().slice(0, 10); joined ||= {}; let n = 0;
-  for (const t of new Set([...T, ...found])) for (const p of t.platforms || []) { const k = `${t.type}-${t.tmdb.id}@${p}`; if (!(k in joined)) joined[k] = first ? '' : day; }
-  for (const t of T) if (t.type === 'film' && t.year >= today.getFullYear() - 2) { const d = t.platforms.map(p => joined[`${t.type}-${t.tmdb.id}@${p}`]).filter(Boolean).sort().at(-1); if (d && d > (t.released || '')) { t.added = d; n++; } }
+{ const first = !joined, day = today.toISOString().slice(0, 10); joined ||= {}; let n = 0; const start = {}; for (const [k, d] of Object.entries(joined)) { const p = k.split('@')[1]; if (!(p in start) || d < start[p]) start[p] = d; } for (const [k, d] of Object.entries(joined)) if (d === start[k.split('@')[1]]) joined[k] = '';
+  for (const t of new Set([...T, ...found])) for (const p of t.platforms || []) { const k = `${t.type}-${t.tmdb.id}@${p}`; if (!(k in joined)) joined[k] = p in start ? day : ''; }
+  for (const t of T) if (t.type === 'film' && t.year >= today.getFullYear() - 2) { const d = (big(t) ? t.platforms.filter(p => !SMALL.includes(p)) : t.platforms).map(p => joined[`${t.type}-${t.tmdb.id}@${p}`]).filter(Boolean).sort().at(-1); if (d && d > (t.released || '')) { t.added = d; n++; } }
   await fs.mkdir(path.dirname(joinFile), { recursive: true }); await fs.writeFile(joinFile, JSON.stringify(joined)); say(first ? 'Remembering what is on each platform from today on.' : `${n} recent films joined a platform since the first visit.`); }
 
 // 4. What is coming: TMDB's dates, plus the dates announced in France that were read by hand
@@ -124,27 +124,27 @@ for (const t of [...T, ...C]) { t.synopsis = tidyText(t.synopsis); t.title = cal
 
 // 6. Never replace a good day with a bad one
 const on = new Set(T.flatMap(t => t.platforms)); say(`${T.length} titles on ${[...on].join(', ')}. ${official} from Netflix's own Top 10. ${C.filter(c => c.date > now).length} coming. ${T.filter(t => t.rt != null).length} with a Rotten Tomatoes score.`);
-if (T.length < MIN || ['Netflix', 'Prime Video', 'Disney+', 'HBO Max', 'Apple TV', 'Paramount+', 'Canal+', 'Arte'].filter(p => on.has(p)).length < 4) throw new Error(`Only ${T.length} titles on ${on.size} platforms: that cannot be right, so nothing was changed.`);
+if (T.filter(big).length < MIN || ['Netflix', 'Prime Video', 'Disney+', 'HBO Max', 'Apple TV', 'Paramount+', 'Canal+', 'Arte'].filter(p => on.has(p)).length < 4) throw new Error(`Only ${T.length} titles on ${on.size} platforms: that cannot be right, so nothing was changed.`);
 
 // Title logos: some are black, made for white paper. Look at a small copy of each and mark the dark ones, so the page can show them in white.
 function brightness(png) { // plain 8-bit PNG only; anything else returns null
   if (png.readUInt32BE(0) !== 0x89504e47) return null; let at = 8, W, H, type, bits, lace, pal = null, trns = null; const data = [];
   while (at < png.length) { const n = png.readUInt32BE(at), k = png.toString('latin1', at + 4, at + 8), d = png.subarray(at + 8, at + 8 + n); at += n + 12; if (k === 'IHDR') { W = d.readUInt32BE(0); H = d.readUInt32BE(4); bits = d[8]; type = d[9]; lace = d[12]; } else if (k === 'PLTE') pal = d; else if (k === 'tRNS') trns = d; else if (k === 'IDAT') data.push(d); else if (k === 'IEND') break; }
   if (bits !== 8 || lace || W * H > 4e6) return null; const c = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[type]; if (!c) return null;
-  const raw = zlib.inflateSync(Buffer.concat(data)), row = W * c; let prev = new Uint8Array(row), p = 0, light = 0, solid = 0;
+  const raw = zlib.inflateSync(Buffer.concat(data)), row = W * c; let prev = new Uint8Array(row), p = 0, light = 0, solid = 0, red = 0, cold = 0;
   for (let y = 0; y < H; y++) { const f = raw[p++], cur = Uint8Array.from(raw.subarray(p, p + row)); p += row;
     for (let i = 0; i < row; i++) { const a = i >= c ? cur[i - c] : 0, b = prev[i], q = i >= c ? prev[i - c] : 0; let v = 0; if (f === 1) v = a; else if (f === 2) v = b; else if (f === 3) v = (a + b) >> 1; else if (f === 4) { const e = a + b - q, x = Math.abs(e - a), z = Math.abs(e - b), w = Math.abs(e - q); v = x <= z && x <= w ? a : z <= w ? b : q; } cur[i] = cur[i] + v; }
-    for (let x = 0; x < W; x++) { const i = x * c; let r, g, b, al = 255; if (type === 3) { const k = cur[i]; [r, g, b] = [pal[k * 3], pal[k * 3 + 1], pal[k * 3 + 2]]; al = trns && k < trns.length ? trns[k] : 255; } else if (type === 0 || type === 4) { r = g = b = cur[i]; if (type === 4) al = cur[i + 1]; } else { r = cur[i]; g = cur[i + 1]; b = cur[i + 2]; if (type === 6) al = cur[i + 3]; } light += (.3 * r + .59 * g + .11 * b) * al; solid += al; }
+    for (let x = 0; x < W; x++) { const i = x * c; let r, g, b, al = 255; if (type === 3) { const k = cur[i]; [r, g, b] = [pal[k * 3], pal[k * 3 + 1], pal[k * 3 + 2]]; al = trns && k < trns.length ? trns[k] : 255; } else if (type === 0 || type === 4) { r = g = b = cur[i]; if (type === 4) al = cur[i + 1]; } else { r = cur[i]; g = cur[i + 1]; b = cur[i + 2]; if (type === 6) al = cur[i + 3]; } light += (.3 * r + .59 * g + .11 * b) * al; red += r * al; cold += Math.max(g, b) * al; solid += al; }
     prev = cur; }
-  return { light: solid ? light / solid : 255, full: solid / (255 * W * H) };
+  return { light: solid ? light / solid : 255, full: solid / (255 * W * H), cool: solid > 0 && cold > red * 1.25 };
 }
 const LOGO = { 'Dune film': 'text', 'Only Murders in the Building series': 'white' }; // looked at by eye: this one cannot be read, that one needs to be white
 const logoFile = path.join(root, '.cache', 'title-logos.json'); let seen = {}; try { seen = JSON.parse(await fs.readFile(logoFile, 'utf8')); } catch {}
 await pool(C.filter(c => c.tmdb && c.img && !c.img.logo), 6, c => Live.pictures(c));
 const withLogo = [...T, ...C].filter(t => t.img?.logo);
 await pool(withLogo, 10, async t => {
-  const name = t.img.logo.split('/').pop(); if (!(name in seen)) { const r = await fetch(t.img.logo.replace(/\/w\d+\//, '/w92/'), { signal: AbortSignal.timeout(20000) }); if (!r.ok) { t.img.logo = null; return; } seen[name] = brightness(Buffer.from(await r.arrayBuffer())); }
-  const b = seen[name]; if (b && b.full > .93) t.img.logo = null; else if (b && b.light < 72) t.img.logoDark = true; const own = LOGO[`${t.title} ${t.type}`]; if (own === 'text') t.img.logo = null; else if (own === 'white') t.img.logoDark = true; // a full rectangle is a picture, not a logo
+  const name = t.img.logo.split('/').pop(); if (!(name in seen) || (seen[name] && !('cool' in seen[name]))) { const r = await fetch(t.img.logo.replace(/\/w\d+\//, '/w92/'), { signal: AbortSignal.timeout(20000) }); if (!r.ok) { t.img.logo = null; return; } seen[name] = brightness(Buffer.from(await r.arrayBuffer())); }
+  const b = seen[name]; if (b && b.full > .93) t.img.logo = null; else if (b && (b.light < 72 || (b.cool && b.light < 100))) t.img.logoDark = true; /* deep green or blue disappears on a coloured page, red does not */ const own = LOGO[`${t.title} ${t.type}`]; if (own === 'text') t.img.logo = null; else if (own === 'white') t.img.logoDark = true; // a full rectangle is a picture, not a logo
 });
 await fs.mkdir(path.dirname(logoFile), { recursive: true }); await fs.writeFile(logoFile, JSON.stringify(seen));
 say(`Title logos: ${withLogo.filter(t => t.img.logo).length} of ${T.length + C.length}, ${withLogo.filter(t => t.img.logoDark).length} turned white.`);
