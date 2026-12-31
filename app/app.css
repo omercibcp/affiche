@@ -224,7 +224,7 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
 .act .ic-on{--on:#000}
 .like{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .like>div{position:relative;aspect-ratio:2/3;overflow:hidden;border-radius:4px}
-.player{aspect-ratio:16/9;width:100%;border:0;background:#000}
+.player{display:block;aspect-ratio:16/9;width:100%;border:0;background:#000}
 @media(max-width:760px){#sheet .in{grid-template-columns:1fr;min-height:0}#sheet .art{height:52vh}#sheet .txt{padding-top:22px;align-self:start}.like{grid-template-columns:repeat(3,minmax(0,1fr))}}
 #filt,#about{background:none}
 .panel{width:min(460px,100%);margin-left:auto;padding:24px 24px 40px;background:#141414}
@@ -364,7 +364,6 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
 #sheet .in{position:relative;z-index:1}
 @media(min-width:761px){#sheet .art{-webkit-mask-image:linear-gradient(90deg,#000 80%,transparent);mask-image:linear-gradient(90deg,#000 80%,transparent)}}
 @media(max-width:760px){#sheet .art{-webkit-mask-image:linear-gradient(#000 76%,transparent);mask-image:linear-gradient(#000 76%,transparent)}}
-#sheet .art:has(.player){-webkit-mask-image:none;mask-image:none}
 #sheet dt,#sheet .ends{color:rgba(255,255,255,.76)}
 .close{background:rgba(14,14,14,.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5)}
 #glow{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
@@ -422,3 +421,14 @@ dialog{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
 .lite .panel .close{background-color:#fff}
 .lite .cov .tl img:not(.inv){filter:none}
 .lite .duo .enj:not([aria-pressed=true]){display:none}.lite .duo:not(:has(.enj[aria-pressed=true])){display:none}
+/* The trailer, in the middle of a darkened page */
+#film{background:none;overflow:hidden}#film[open]{display:grid;place-items:center}
+#film::backdrop{background:rgba(0,0,0,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);animation:dim .3s both}
+#film .screen{position:relative;width:min(88vw,calc((100vh - 150px)*16/9));animation:screen .42s var(--ease) both}
+#film .player{border-radius:14px;box-shadow:0 30px 120px rgba(0,0,0,.7),0 0 140px -20px var(--deep,transparent)}
+#film .cross{position:absolute;right:0;bottom:calc(100% + 12px);width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14)}
+#film .cross:hover{background:#fff;color:#000}.cross svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.500;stroke-linecap:round}
+@keyframes dim{from{opacity:0}}@keyframes screen{from{opacity:0;transform:scale(.9)}}
+@media(max-width:700px){#film .screen{width:100vw}#film .player{border-radius:0}#film .cross{right:12px}}
+@media(prefers-reduced-motion:reduce){#film .screen,#film::backdrop{animation:none}}
+@media(max-height:500px) and (min-width:600px){#film .screen{width:min(calc(100vw - 132px),calc((100vh - 20px)*16/9))}#film .cross{right:auto;left:calc(100% + 10px);bottom:auto;top:0}}

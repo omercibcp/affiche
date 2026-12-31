@@ -571,10 +571,19 @@ sheet.addEventListener('click', e => {
   const b = e.target.closest('button,a'); if (!b) return; const d = b.dataset;
   if ('x' in d) return sheet.close(); if (d.open) return openSheet(d.open); if (d.enj) return enjoy(d.enj, null); if (d.seen) return markSeen(d.seen, null); if (d.later) return saveLater(d.later); if ('no' in d) return notForMe(sheet.dataset.id);
   if ('copy' in d) { const t = by.get(sheet.dataset.id); const plezy = d.copy === 'plezy', done = () => { say(plezy ? 'Title copied. In Plezy, press Ctrl+F then Ctrl+V.' : 'Title copied.'); if (plezy) { const a = document.createElement('a'); a.href = 'plezy://open'; a.click(); } }, old = () => { const i = document.createElement('textarea'); i.value = t.title; sheet.append(i); i.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} i.remove(); b.focus(); ok ? done() : say('Copying is blocked here.'); }; navigator.clipboard ? navigator.clipboard.writeText(t.title).then(done, old) : old(); return; } // a phone on http has no clipboard object
-  if (d.yt && !HOSTED && !LITE && location.protocol.startsWith('http')) { e.preventDefault(); sheet.scrollTop = 0; $('.art', sheet).innerHTML = `<iframe class="player" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(d.yt)}?autoplay=1" allow="autoplay; fullscreen; encrypted-media" allowfullscreen title="Trailer"></iframe>`; }
+  if (d.yt && !HOSTED && !LITE && location.protocol.startsWith('http')) { e.preventDefault(); playTrailer(d.yt); }
 });
 $$('dialog').forEach(d => d.addEventListener('close', () => { if (d.contains(sayEl)) scope().append(sayEl); }));
-sheet.addEventListener('close', () => { if (view === 'wall' && focus && els[focus]) $('.hit', els[focus]).focus({ preventScroll: true }); const f = $('.player'); if (f) f.remove(); });
+sheet.addEventListener('close', () => { if (view === 'wall' && focus && els[focus]) $('.hit', els[focus]).focus({ preventScroll: true }); });
+/* The trailer plays in the middle of a darkened page, like a small cinema. The cross, a click beside the picture, Escape or Back brings the page back. */
+const film = $('#film');
+function playTrailer(key) {
+  const t = by.get(sheet.dataset.id); film.setAttribute('aria-label', `Trailer of ${t?.title || 'this title'}`); film.style.cssText = sheet.style.cssText;
+  film.innerHTML = `<div class="screen"><button class="cross" aria-label="Close the trailer" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 5.500l13 13M18.500 5.500l-13 13"/></svg></button><iframe class="player" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}?autoplay=1&rel=0" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen title="Trailer"></iframe></div>`;
+  film.showModal(); $('.cross', film).focus({ preventScroll: true });
+}
+film.addEventListener('click', e => { if (e.target === film || e.target.closest('.cross')) film.close(); });
+film.addEventListener('close', () => { film.innerHTML = ''; }); // the sound stops with it
 
 /* Back closes what is open, then leaves the posters, then returns to the page before. */
 let undo = 0;
@@ -742,7 +751,7 @@ const fromHash = () => { const h = location.hash.slice(1); if (h.startsWith('tak
 addEventListener('hashchange', () => { if (fromHash() !== view) { setView(fromHash(), true); if ((document.activeElement === document.body || !document.activeElement.getClientRects().length) && scope() === document.body) $('nav [aria-current]').focus({ preventScroll: true }); } });
 
 /* Arrow keys and TV remotes: move to the nearest control in that direction, wherever you are. */
-const scope = () => (sheet.open ? sheet : $$('dialog').find(d => d.open)) || document.body; // the sheet can lie on top of the search
+const scope = () => (film.open ? film : sheet.open ? sheet : $$('dialog').find(d => d.open)) || document.body; // the sheet can lie on top of the search
 let held = false; // a key kept down stops at the menu instead of going round
 function step(dx, dy) {
   const now = document.activeElement, inWall = view === 'wall' && now?.closest?.('.tile');
@@ -761,7 +770,7 @@ function step(dx, dy) {
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return; const typing = e.target.tagName === 'INPUT', m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (m) { if (typing && m[0]) return; if (view === 'wall' && scope() === document.body && !document.activeElement?.closest?.('header,footer,#ask,.tile') && focus) { e.preventDefault(); return enter(); } held = e.repeat; if (step(...m)) e.preventDefault(); return; }
-  if (typing && !/^(GoBack|BrowserBack)$/.test(e.key)) return;
+  if (typing && !/^(GoBack|BrowserBack)$/.test(e.key)) return; if (film.open && !/^(GoBack|BrowserBack|Backspace)$/.test(e.key)) return;
   if (e.key === '/' && scope() === document.body) { e.preventDefault(); $('#bFind').click(); }
   else if (e.key === 'Escape' && scope() === document.body && !document.activeElement?.closest?.('header')) { e.preventDefault(); $('nav [aria-current]').focus(); }
   else if (e.key === 'l' || e.key === 'L') { const id = sheet.open ? sheet.dataset.id : document.activeElement?.closest?.('[data-id]')?.dataset.id; if (id && !e.repeat && !by.get(id)?.starter && !liked(by.get(id))) saveLater(id); }
