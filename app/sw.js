@@ -5,7 +5,7 @@
   Raise VERSION when a file is renamed or removed. Changed files are picked up by themselves.
 */
 "use strict";
-const VERSION = "affiche-shell-16";
+const VERSION = "affiche-shell-17";
 const SHELL = ["./", "index.html", "app.css", "brand.css", "covers.js", "data.js", "coming.js", "starters.js", "brand.js", "live.js", "app.js", "qr.js",
   "manifest.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png"];
 const SHELL_FILE = /\.(html|css|js|webmanifest|png|jpg|webp|svg|ico|woff2)$/;
