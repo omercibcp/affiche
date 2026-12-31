@@ -472,3 +472,19 @@ dialog{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
 .others>p{color:var(--soft);margin:-10px 0 18px}.others ul{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(132px,13vw,210px);gap:14px;overflow-x:auto;padding-bottom:12px;scrollbar-width:thin;scrollbar-color:#444 transparent}.others li span{display:block;margin-top:9px;line-height:1.3;color:#cfcfcf;text-wrap:balance}
 @media(max-width:700px){.who{grid-template-columns:1fr;gap:24px;padding-top:14px}.who .ps{width:min(74vw,320px);margin-inline:auto}.mix li{grid-template-columns:6.4em 1fr 1.6em}.mix span{grid-column:1/-1;font-size:15px}.mix span:empty{display:none}.clues ul{gap:26px}}
 @media(prefers-reduced-motion:reduce){.landed .ps,.landed .tx,.rolling .ps{animation:none}}
+
+/* ---- the tarot deck ---- */
+.card{position:relative;aspect-ratio:300/520;transition:transform .35s var(--ease);transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg))}
+.card img{width:100%;height:100%;display:block}.turned{rotate:180deg}
+.who>.card{width:100%}.typed .who:has(.card){grid-template-columns:minmax(230px,min(27vw,47vh)) minmax(0,58ch)}
+.foil{position:absolute;inset:0;border-radius:6.3%/3.65%;pointer-events:none;opacity:0;transition:opacity .4s;mix-blend-mode:color-dodge;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,246,214,.5),rgba(255,205,110,.16) 28%,transparent 56%)}.live:hover .foil{opacity:1}
+.dealt{padding:22px 0 30px;text-align:center;overflow:hidden}.dealt h2{font-size:clamp(40px,6vw,100px);line-height:.95;letter-spacing:-.045em;margin-bottom:.2em}.dealt p{font-size:clamp(20px,1.7vw,28px);color:#d8d8d8}
+.arc{--w:clamp(92px,min(13vw,24vh),230px);position:relative;height:calc(var(--w)*2.75);margin-top:26px;perspective:1600px}
+.arc button{position:absolute;left:50%;top:calc(var(--w)*.28);width:var(--w);margin-left:calc(var(--w)/-2);transform-style:preserve-3d;transform-origin:50% 190%;transition:transform .45s var(--ease),opacity .4s;transform:rotate(calc(var(--k)*5.4deg));border-radius:12px}
+.arc button:hover,.arc button:focus-visible{transform:rotate(calc(var(--k)*5.4deg)) translateY(-11%)}
+.arc .card{backface-visibility:hidden;transform:none}.arc .front{position:absolute;inset:0;transform:rotateY(180deg)}
+.picked button{pointer-events:none}.picked button:not(.mine){transform:rotate(calc(var(--k)*9deg)) translateY(130%);opacity:0;transition:transform .7s cubic-bezier(.5,0,.9,.5),opacity .5s .15s}
+.picked .mine{z-index:3;transform-origin:50% 50%;outline:0;transition:transform .7s var(--ease);transform:translate(0,14%) scale(1.22)}.picked .flip{transition:transform .95s cubic-bezier(.6,0,.2,1);transform:translate(0,14%) scale(1.3) rotateY(180deg)}
+.landed>.card{animation:land .7s cubic-bezier(.2,1.5,.4,1)}
+.spread{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:30px 50px;max-width:1300px}.spread>div{display:grid;grid-template-columns:clamp(110px,11vw,190px) 1fr;gap:26px;align-items:center}.spread h3{margin-bottom:10px;text-wrap:balance}.spread p{font-size:18px;color:#d8d8d8;max-width:34ch}
+@media(max-width:700px){.typed .who:has(.card){grid-template-columns:1fr}.who>.card{width:min(66vw,290px);margin-inline:auto}.arc button{transform:rotate(calc(var(--k)*4.2deg))}.arc button:hover,.arc button:focus-visible{transform:rotate(calc(var(--k)*4.2deg)) translateY(-11%)}.spread>div{gap:18px}}
