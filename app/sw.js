@@ -1,46 +1,59 @@
 /*
-  Affiche: keeps the app's own files so that it opens without a connection.
-  It never touches requests to other sites (TMDB, OMDb, pictures), so no answer and no key is ever stored here.
-  An address with a "?" is never stored either.
-  Raise VERSION when a file is renamed or removed. Changed files are picked up by themselves.
+  Affiche: opens from what this device already has, then looks for something newer.
+  The app's own files belong together: a new version (VERSION, stamped by the robot) is fetched whole before it is used.
+  The lists (data, coming, starters) are shown at once and refreshed behind it. TMDB posters are kept too, so they are there
+  the next time. Nothing else from other sites is stored: no sign-in, no profile, no key.
 */
 "use strict";
-const VERSION = "affiche-shell-17";
-const SHELL = ["./", "index.html", "app.css", "brand.css", "covers.js", "data.js", "coming.js", "starters.js", "brand.js", "live.js", "app.js", "qr.js",
-  "manifest.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png"];
-const SHELL_FILE = /\.(html|css|js|webmanifest|png|jpg|webp|svg|ico|woff2)$/;
+const VERSION = "affiche-shell-20", LISTS = "affiche-lists", PICTURES = "affiche-pictures", MOST = 700;
+const SHELL = ["./", "app.css", "brand.css", "covers.js", "brand.js", "live.js", "sync.js", "app.js", "types.js", "tarot.js", "qr.js",
+  "fonts/familjen.woff2", "fonts/familjen-ext.woff2", "fonts/archivo.woff2", "manifest.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png"];
+const DATA = ["data.js", "coming.js", "starters.js"];
+const OURS = /\.(css|js|webmanifest|png|jpg|webp|svg|ico|woff2)$/;
 
 self.addEventListener("install", event => {
-  // One missing file must not stop the others from being kept.
-  event.waitUntil(caches.open(VERSION)
-    .then(cache => Promise.all(SHELL.map(file => cache.add(new Request(file, { cache: "reload" })).catch(() => {}))))
-    .then(() => self.skipWaiting()));
+  event.waitUntil((async () => {
+    const shell = await caches.open(VERSION), lists = await caches.open(LISTS);
+    await Promise.all(SHELL.map(f => shell.add(new Request(f, { cache: "reload" })))); // all of it or nothing: half a new version is worse than the old one
+    await Promise.all(DATA.map(async f => { if (!await lists.match(f)) await lists.add(new Request(f, { cache: "reload" })).catch(() => {}); }));
+    await self.skipWaiting();
+  })());
 });
-
 self.addEventListener("activate", event => {
-  event.waitUntil(caches.keys()
-    .then(names => Promise.all(names.filter(n => n.startsWith("affiche-shell-") && n !== VERSION).map(n => caches.delete(n))))
-    .then(() => self.clients.claim()));
+  event.waitUntil((async () => {
+    for (const n of await caches.keys()) if (n.startsWith("affiche-shell-") && n !== VERSION) await caches.delete(n);
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", event => {
-  const request = event.request, url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  const page = request.mode === "navigate";
-  if (!page && (url.search || !SHELL_FILE.test(url.pathname))) return;
-  event.respondWith(fresh(request, page, url));
+  const request = event.request, url = new URL(request.url); if (request.method !== "GET") return;
+  if (url.hostname === "image.tmdb.org" && url.pathname.startsWith("/t/p/w")) return event.respondWith(picture(event, url.href));
+  if (url.origin !== self.location.origin) return;
+  const name = url.pathname.split("/").pop();
+  if (request.mode === "navigate") return event.respondWith(shell("./", request));
+  if (DATA.includes(name)) return event.respondWith(list(event, name));
+  if (!url.search && OURS.test(url.pathname) && name !== "sw.js") event.respondWith(shell(request, request));
 });
 
-// The newest version if it comes within three seconds, otherwise the kept one.
-async function fresh(request, page, url) {
-  const cache = await caches.open(VERSION);
-  const network = fetch(request, { cache: 'no-cache' }).then(answer => {
-    if (answer.ok && answer.type === "basic" && !url.search) cache.put(request, answer.clone()).catch(() => {});
-    return answer;
+async function shell(key, request) {
+  const cache = await caches.open(VERSION), kept = await cache.match(key); if (kept) return kept;
+  const answer = await fetch(request); if (answer.ok && answer.type === "basic") cache.put(key, answer.clone()).catch(() => {}); return answer;
+}
+async function list(event, name) {
+  const cache = await caches.open(LISTS), kept = await cache.match(name);
+  const fresh = fetch(name, { cache: "no-cache" }).then(async answer => {
+    if (!answer.ok) throw 0; const text = kept && await answer.clone().text(), old = kept && await kept.clone().text(); await cache.put(name, answer.clone());
+    if (kept && name === "data.js" && text !== old) for (const c of await self.clients.matchAll()) c.postMessage("new-lists"); return answer;
   });
-  network.catch(() => {});
-  const kept = await cache.match(request, { ignoreSearch: page }) || (page ? await cache.match("./") || await cache.match("index.html") : undefined);
-  if (!kept) return network;
-  const slow = new Promise(resolve => setTimeout(resolve, /(data|coming|starters)\.js$/.test(url.pathname) ? 8000 : 3000, kept));
-  return Promise.race([network.catch(() => kept), slow]);
+  if (!kept) return fresh; event.waitUntil(fresh.catch(() => {})); return kept.clone();
+}
+let puts = 0;
+async function picture(event, href) {
+  const cache = await caches.open(PICTURES), kept = await cache.match(href); if (kept) return kept;
+  let answer; try { answer = await fetch(href, { mode: "cors", credentials: "omit" }); } catch { return fetch(event.request); }
+  if (answer.ok) event.waitUntil(cache.put(href, answer.clone()).then(async () => {
+    if (++puts % 40) return; const all = await cache.keys(); await Promise.all(all.slice(0, Math.max(0, all.length - MOST)).map(k => cache.delete(k))); // the oldest go first
+  }).catch(() => {}));
+  return answer;
 }

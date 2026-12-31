@@ -51,7 +51,7 @@
     ['satire', 'Satire', 'Comedy', /\b(satir\w*|parody|spoof|mockumentary|absurd\w*)\b/],
     ['office', 'Work life', 'Comedy', /\b(workplace( comedy)?|office|co-?workers?|boss|restaurant|chef|kitchen)\b/],
     ['pals', 'Best friends', 'Comedy', /\b(friendship|best friends?|buddy( comedy)?|friends|misfits?)\b/],
-    ['critters', 'Talking animals', 'Animation', /\b(talking animals?|anthropomorphi\w*|animals?|toys?|dogs?|cats?)\b/],
+    ['critters', 'Talking animals', 'Animation', /\b(talking (animal|dog|cat|toy)s?|anthropomorphi\w*|living toys?)\b/],
     ['anime', 'Anime', 'Animation', /\b(anime|manga|sh[oō]u?nen|seinen|sh[oō]jo)\b/],
     ['xmas', 'Christmas', 'Family', /\b(christmas|santa claus|holiday season)\b/],
     ['music', 'Music', 'Music', /\b(music(al|ian)?|singer|rock (band|star)|band|concert|pianist|rapper|jazz|dance[rs]?)\b/],
@@ -61,8 +61,9 @@
   const byId = Object.fromEntries(THEMES.map(t => [t.id, t]));
   // Keywords are precise; the story is a fallback, and there some words are too loose to be trusted.
   const LOOSE = new Set(['kin', 'critters', 'war', 'crowns', 'office', 'pals', 'myths', 'music', 'power', 'dark', 'games', 'roads', 'plots', 'love', 'after', 'survival', 'monsters', 'swords']);
+  const DECOYS = /\b(cult (film|classic|movie)|team spirit|(cold|gang|drug) war|(crime|mob|mafia|gang) boss|(drag|beauty) queen|(basketball|tennis) court|cat and mouse)\b/gi;
   function tags(keywords, story, genres) {
-    const k = (keywords || []).join(' | '), out = THEMES.filter(t => k && t.re.test(k)).map(t => t.id);
+    const k = (keywords || []).join(' | ').replace(DECOYS, ''), out = THEMES.filter(t => k && t.re.test(k)).map(t => t.id);
     if (!k && story) THEMES.forEach(t => { if (t.re.test(story) && (!LOOSE.has(t.id) || (genres || []).some(g => g === t.group || (t.group === 'Animation' && g === 'Family')))) out.push(t.id); });
     if ((genres || []).includes('Heist') && !out.includes('heist')) out.push('heist'); if ((genres || []).includes('Biopic') && !out.includes('true')) out.push('true'); if ((genres || []).includes('Satire') && !out.includes('satire')) out.push('satire');
     if ((genres || []).includes('Western') && !out.includes('west')) out.push('west'); if ((genres || []).includes('War') && !out.includes('war')) out.push('war'); if ((genres || []).includes('Sport') && !out.includes('sport')) out.push('sport');
@@ -95,7 +96,8 @@
     const marks = TYPES.map(t => { let up = 0, all = 0; for (const k in t.w) { const v = lift(k); up += t.w[k] * v; all += t.w[k]; } return { id: t.id, s: n ? up / Math.sqrt(all) : 0 }; }).sort((a, b) => b.s - a.s);
     const patterns = THEMES.map(t => ({ t, k: '#' + t.id, c: have['#' + t.id] || 0 })).filter(p => p.c > 1).map(p => ({ id: p.t.id, name: p.t.name, group: p.t.group, count: p.c, s: lift(p.k) * Math.sqrt(p.c), titles: mine.filter((_, i) => A[i].has(p.k)) })).sort((a, b) => b.s - a.s);
     const g = {}; A.forEach(s => s.forEach(k => { if (k[0] === 'g') g[k.slice(1)] = (g[k.slice(1)] || 0) + 1; })); const wide = Object.entries(g).map(([name, count]) => ({ name, count, s: count * Math.log(1 + N / ((base['g' + name] || 0) + 1)), subs: patterns.filter(p => p.group === name).slice(0, 3) })).sort((a, b) => b.s - a.s);
-    return { n, marks, patterns, genres: wide };
+    const near = m => A.filter(s => [...s].some(k => (typeById[m.id].w[k] || 0) >= .9)).length, far = marks.slice(2).sort((a, b) => near(a) - near(b) || a.s - b.s)[0].id;
+    return { n, marks, far, patterns, genres: wide };
   }
   root.Taste = { THEMES, TYPES, typeById, tags, tagsOf, sort };
 })(typeof window !== 'undefined' ? window : globalThis);
