@@ -65,7 +65,8 @@ for (const kind of ['film', 'series']) try {
 // 3. Details: trailer, running time, cast, and whether it really is part of a subscription
 const fair = t => (t.tmdb.score * t.tmdb.votes + 6.4 * 120) / (t.tmdb.votes + 120); // a 9.0 from ten people is not a 9.0
 const best = t => Math.min(99, ...t.ranks.map(r => r.pos)) - (t.top ? 100 : 0) - (t.is_new ? 12 : 0) - (fair(t) - 6.4) * 4;
-T = T.sort((a, b) => best(a) - best(b)).slice(0, MAX);
+const SMALL = ['Crunchyroll', 'MUBI', 'TF1+', 'M6+'], big = t => t.platforms.some(p => !SMALL.includes(p)); // the small ones come on top of the list, never instead of a title on a big one
+T = T.sort((a, b) => best(a) - best(b)); T = [...T.filter(big).slice(0, MAX), ...SMALL.flatMap(p => T.filter(t => !big(t) && t.platforms[0] === p).slice(0, 45))];
 await pool(T, 6, async t => { const p = [...t.platforms], released = t.released; await Live.details(t); if (!t.platforms?.length && t.top) t.platforms = p; if (t.top && !t.platforms.includes('Netflix')) t.platforms.unshift('Netflix'); t.released ||= released; });
 T = T.filter(t => t.platforms?.length && t.synopsis);
 
@@ -123,7 +124,7 @@ for (const t of [...T, ...C]) { t.synopsis = tidyText(t.synopsis); t.title = cal
 
 // 6. Never replace a good day with a bad one
 const on = new Set(T.flatMap(t => t.platforms)); say(`${T.length} titles on ${[...on].join(', ')}. ${official} from Netflix's own Top 10. ${C.filter(c => c.date > now).length} coming. ${T.filter(t => t.rt != null).length} with a Rotten Tomatoes score.`);
-if (T.length < MIN || on.size < 4) throw new Error(`Only ${T.length} titles on ${on.size} platforms: that cannot be right, so nothing was changed.`);
+if (T.length < MIN || ['Netflix', 'Prime Video', 'Disney+', 'HBO Max', 'Apple TV', 'Paramount+', 'Canal+', 'Arte'].filter(p => on.has(p)).length < 4) throw new Error(`Only ${T.length} titles on ${on.size} platforms: that cannot be right, so nothing was changed.`);
 
 // Title logos: some are black, made for white paper. Look at a small copy of each and mark the dark ones, so the page can show them in white.
 function brightness(png) { // plain 8-bit PNG only; anything else returns null
