@@ -517,7 +517,7 @@ function drawComing() {
 }
 const leadText = () => { const n = favs().length; return n > 2 ? 'This shapes your For you list. Nothing here is a rating.' : `Choose three or more you loved${n ? `, ${3 - n} to go` : ''}. Your For you list then starts to fit you.`; };
 /* ---- which viewer are you (the older taste chart is still there with ?test=chart) ---- */
-const TRY = !/[?&]test=chart/.test(location.search), CARDS = /[?&]test=tarot/.test(location.search), ENOUGH = 5; // ?test=tarot: the same result as a tarot deck
+const TRY = !/[?&]test=chart/.test(location.search), CARDS = !/[?&]test=posters/.test(location.search), ENOUGH = 5; // a tarot deck; the film posters are still there with ?test=posters
 let casting = null, spinning = 0; // the two files are only fetched on this page
 const cast = () => casting ||= Promise.all(['types.js', CARDS ? 'tarot.js' : 'posters.js'].map(f => new Promise((ok, no) => { const e = document.createElement('script'); e.src = f; e.onload = ok; e.onerror = no; document.head.append(e); }))).catch(e => { casting = null; throw e; });
 const sheetOf = id => { const p = POSTERS[id]; return p.url ||= 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450" width="600" height="900">${p.svg}</svg>`); };
