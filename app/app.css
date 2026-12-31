@@ -536,3 +536,7 @@ dialog{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
 @media(min-width:1700px){.lite :focus-visible{outline-width:5px}
 .lite .more small,.lite .sw,.lite .sw small,.lite .q p,.lite .row .hd p,.lite .more .syn,.lite .more .why,.lite #sheet dt,.lite #sheet dd,.lite .strip small,.lite footer,.lite #pickMe,.lite .score span{font-size:20px!important}
 .lite .tile .badge,.lite .chips{font-size:18px;line-height:26px}}
+
+/* ---- the code, and turning saving on ---- */
+.sign .code{letter-spacing:.06em;text-transform:uppercase}.sign .code::placeholder{color:#8a8a8a}.bigcode{font-size:clamp(28px,7vw,46px);font-weight:700;letter-spacing:.03em;font-variant-numeric:tabular-nums;margin:14px 0 4px}
+.steps{list-style:decimal;text-align:left;width:min(440px,86vw);display:grid;gap:26px;padding-left:1.3em;margin:8px auto}.steps li>a{margin-bottom:10px}.steps li>span{display:block;line-height:1.45}.self .side .btn{margin-top:12px;justify-self:start}
