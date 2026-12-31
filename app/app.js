@@ -154,7 +154,7 @@ function enjoy(id, from) {
   $$(`[data-enj]`).forEach(b => { if (by.get(b.dataset.enj)?.key !== k) return; b.setAttribute('aria-pressed', on); const s = $('span', b); if (s) s.textContent = on ? 'Enjoyed' : 'I enjoyed this'; b.classList.remove('just'); if (on) { void b.offsetWidth; b.classList.add('just'); } });
   if (on) cheer(); showLater(k, false, on);
   const l = leans(2); say(on ? `Noted.${l.length ? ` More ${l.join(' and ')} in For you.` : ''}` : `${t.title} is no longer a favourite.`);
-  if (view === 'enjoyed') { const r = $('[data-row=mine]'); if (r && !r.contains(from)) r.outerHTML = mineRow(); const b = $('#taste'); if (b) b.innerHTML = tasteBars(); $('#lead').textContent = leadText(); if (from?.isConnected) page.scrollTop += from.getBoundingClientRect().top - y; } // the cover you pressed stays under your finger
+  if (view === 'enjoyed') { const r = $('[data-row=mine]'); if (r && !r.contains(from)) r.outerHTML = mineRow(); drawTaste(); $('#lead').textContent = leadText(); if (from?.isConnected) page.scrollTop += from.getBoundingClientRect().top - y; } // the cover you pressed stays under your finger
   if (view === 'lists') { const r = $('[data-row=you]'); if (r && !r.contains(from)) r.outerHTML = youRow(); drawLater(); }
 }
 const laterRow = () => row('Watch later', laters(), { id: 'later', why: t => t.date ? arrives(t) : '' }) || '<section data-row="later" hidden></section>';
@@ -438,7 +438,25 @@ const row = (name, items, o = {}) => items.length ? `<section class="row ${o.cls
 let heroId = null;
 const youRow = () => taste().n ? row('For you', forYou(pool().filter(t => t.id !== heroId)), { id: 'you', why: because }) || '<section data-row="you"></section>' : `<section class="row" data-row="you"><div class="hd"><h2>For you</h2></div><div class="ask"><p>Mark a few films and series you have enjoyed. This list then follows your taste, with no ratings to give.</p><button class="btn" data-go="enjoyed">Choose some favourites</button></div></section>`;
 const mineRow = () => row('Your favourites', favs(), { id: 'mine' }) || '<section data-row="mine"></section>';
-const tasteBars = () => { const { w, rare, n } = taste(); if (!n) return ''; const g = Object.entries(w).filter(([k, v]) => k[0] === 'g' && v > 0).map(([k, v]) => [k, v * (rare[k.slice(1)] || 1)]).sort((a, b) => b[1] - a[1]).slice(0, 5), top = g[0][1]; return g.map(([k, v]) => `<li><span>${esc(k.slice(1))}</span><i style="width:${Math.round(v / top * 100)}%"></i></li>`).join(''); };
+/* The taste wheel: the same eight themes for everyone, so two people can compare their shapes. The strongest theme touches the rim. */
+const THEMES = [['Adventure', ['Adventure'], 'The explorer', 'adventures', 'an adventure'], ['Fantasy', ['Fantasy'], 'The dreamer', 'fantasy', 'fantasy'], ['Sci-fi', ['Sci-fi'], 'The stargazer', 'sci-fi', 'sci-fi'], ['Action', ['Action', 'War', 'Western', 'Sport'], 'The thrill seeker', 'action', 'action'], ['Thriller', ['Thriller', 'Crime', 'Mystery', 'Heist'], 'The detective', 'thrillers', 'a thriller'], ['Horror', ['Horror'], 'The night owl', 'horror', 'horror'], ['Drama', ['Drama', 'Romance', 'Period', 'History', 'Biopic', 'Political'], 'The storyteller', 'dramas', 'a drama'], ['Comedy', ['Comedy', 'Satire', 'Family', 'Animation'], 'The entertainer', 'comedies', 'a comedy']];
+const themesOf = t => THEMES.map(([, g]) => t.genres.some(x => g.includes(x)) ? 1 : 0);
+function palate(likes, kept = {}) { // likes and kept copies of any profile, not only the one in use
+  const seenKeys = new Set(), mine = [], add = t => { if (t?.key in likes && !seenKeys.has(t.key)) { seenKeys.add(t.key); mine.push(themesOf(t)); } }; [...T, ...saved, ...S, ...U].forEach(add);
+  for (const k in kept) if (k in likes && !seenKeys.has(k) && Array.isArray(kept[k]?.genres)) { seenKeys.add(k); mine.push(themesOf(kept[k])); }
+  const every = T.map(themesOf), hits = THEMES.map((_, a) => mine.reduce((s, m) => s + m[a], 0)), raw = hits.map((h, a) => h * Math.log(1 + every.length / (1 + every.reduce((s, m) => s + m[a], 0)))), top = Math.max(...raw, 0); // a drama counts for less than a western: there are so many of them
+  return { n: mine.length, hits, v: raw.map(x => top ? x / top : 0) };
+}
+const gradeOf = x => x >= .85 ? 'A' : x >= .62 ? 'B' : x >= .4 ? 'C' : x >= .18 ? 'D' : 'E', spoke = (a, r) => { const w = a / THEMES.length * Math.PI * 2 - Math.PI / 2; return [Math.cos(w) * r, Math.sin(w) * r]; };
+const shape = v => v.map((x, a) => spoke(a, 100 * (.09 + .91 * x)).map(n => n.toFixed(1)).join()).join(' ');
+const wheel = (p, bare) => `<svg class="wheel${bare ? ' bare' : ''}" viewBox="${bare ? '-116 -116 232 232' : '-196 -146 392 292'}" role="img" aria-label="Your taste: ${esc(THEMES.map(([n], a) => `${n} ${gradeOf(p.v[a])}`).join(', '))}"><g class="dial"><circle r="108"/><path class="ticks" d="${Array.from({ length: 64 }, (_, k) => { const w = k / 64 * Math.PI * 2 - Math.PI / 2, o = k % 8 ? 111 : 115; return `M${(Math.cos(w) * 108).toFixed(1)} ${(Math.sin(w) * 108).toFixed(1)}L${(Math.cos(w) * o).toFixed(1)} ${(Math.sin(w) * o).toFixed(1)}`; }).join('')}"/>${[25, 50, 75, 100].map(r => `<circle r="${r}"/>`).join('')}<path d="${THEMES.map((_, a) => `M0 0L${spoke(a, 100).map(n => n.toFixed(1)).join(' ')}`).join('')}"/></g><polygon class="taste-shape" points="${shape(p.v.map(() => 0))}"/><g class="knots">${p.v.map(() => '<circle r="3.200"/>').join('')}</g>${bare ? '' : THEMES.map(([n], a) => { const [x, y] = spoke(a, 130), end = Math.abs(x) < 20 ? 'middle' : x > 0 ? 'start' : 'end', dy = Math.abs(x) < 20 ? (y < 0 ? 2 : 10) : 5; return `<text x="${(Math.abs(x) < 20 ? 0 : x - Math.sign(x) * 6).toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${end}">${n} <tspan>${gradeOf(p.v[a])}</tspan></text>`; }).join('')}</svg>`;
+function turn(svg, to, ms = 900) { // the shape opens from the centre, or glides from what it was
+  if (!svg) return; const poly = $('.taste-shape', svg), dots = $$('.knots circle', svg), from = svg.was || to.map(() => 0), t0 = performance.now(); svg.was = to;
+  const put = v => { poly.setAttribute('points', shape(v)); dots.forEach((d, a) => { const [x, y] = spoke(a, 100 * (.09 + .91 * v[a])); d.setAttribute('cx', x); d.setAttribute('cy', y); }); };
+  if (still() || ms < 1) return put(to); const go = now => { if (svg.was !== to) return; const k = Math.min(1, (now - t0) / ms), e = 1 - (1 - k) ** 4; put(to.map((x, a) => from[a] + (x - from[a]) * e)); if (k < 1 && svg.isConnected) requestAnimationFrame(go); }; put(from); requestAnimationFrame(go);
+}
+const tasteCard = p => { if (!p.n) return ''; const o = p.v.map((x, a) => [x, a]).sort((a, b) => b[0] - a[0]), [a, b] = o.map(x => x[1]); return `<div class="says"><strong>${THEMES[a][2]}</strong><p>${p.n < 3 ? 'Your shape is only starting. ' : ''}${THEMES[a][0]} comes first${o[1][0] > .3 ? `, then ${THEMES[b][0].toLowerCase()}` : ''}.${p.n > 1 ? ` ${p.hits[a]} of your ${p.n} favourites ${p.hits[a] === 1 ? `is ${THEMES[a][4]}` : `are ${THEMES[a][3]}`}.` : ''}</p></div>`; };
+function drawTaste() { const box = $('#taste'); if (!box) return; const p = palate(likes, kept), old = $('.wheel', box); if (!p.n) { box.innerHTML = ''; return; } const was = old?.was; box.innerHTML = tasteCard(p) + wheel(p); const w = $('.wheel', box); if (was) w.was = was; turn(w, p.v, was ? 600 : 1000); }
 const NAME = { film: 'Top films on ', series: 'Top series on ', all: 'Top on ' };
 const tops = (p, P) => ['all', 'film', 'series'].map(l => { const at = t => t.ranks.find(r => r.platform === p && r.list === l && r.pos <= 10 && !/TMDB/.test(r.source)); return { l, at, x: P.filter(at).sort((a, b) => at(a).pos - at(b).pos) }; }).filter(o => o.x.length > 3);
 function drawLists() {
@@ -475,7 +493,8 @@ function drawComing() {
 const leadText = () => { const n = favs().length; return n > 2 ? 'This shapes your For you list. Nothing here is a rating.' : `Choose three or more you loved${n ? `, ${3 - n} to go` : ''}. Your For you list then starts to fit you.`; };
 function drawEnjoyed() {
   const hidden = T.filter(t => t.key in nope), n = favs().length; glow(favs()[0]);
-  page.innerHTML = `<div class="lead"><h2>What you enjoyed</h2><p id="lead">${leadText()}</p></div><ul class="bars" id="taste">${tasteBars()}</ul>${mineRow()}${seenRow()}${row('Films you may already love', S.filter(t => t.type === 'film'), { cls: 'taste', note: 'Select the ones you enjoyed' })}${row('Series you may already love', S.filter(t => t.type === 'series'), { cls: 'taste' })}${hidden.length ? `<div class="lead"><p>${hidden.length} hidden: ${esc(hidden.map(t => t.title).join(', '))}.</p><p style="margin-top:12px"><button class="btn two" data-unhide>Bring them back</button></p></div>` : ''}`;
+  page.innerHTML = `<div class="mirror"><div class="lead"><h2>What you enjoyed</h2><p id="lead">${leadText()}</p></div><section id="taste" aria-label="Your taste"></section></div>${mineRow()}${seenRow()}${row('Films you may already love', S.filter(t => t.type === 'film'), { cls: 'taste', note: 'Select the ones you enjoyed' })}${row('Series you may already love', S.filter(t => t.type === 'series'), { cls: 'taste' })}${hidden.length ? `<div class="lead"><p>${hidden.length} hidden: ${esc(hidden.map(t => t.title).join(', '))}.</p><p style="margin-top:12px"><button class="btn two" data-unhide>Bring them back</button></p></div>` : ''}`;
+  drawTaste();
 }
 let openPan = null, panT = 0, wasOpen = null, mouse = {};
 page.addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY }; });
@@ -627,13 +646,21 @@ function drawWho(screen) {
 }
 const loadQr = () => window.qrcode ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'qr.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
 const switchTo = id => { WHO.now = id; saveWho(); try { sessionStorage.setItem('affiche.here', id); } catch {} document.body.classList.add('leaving'); who.close(); setTimeout(() => location.reload(), 160); };
+/* Choosing a profile: its picture comes to the middle, and the taste of that person is drawn over it while the wall gets ready. */
+function comeIn(b) {
+  const p = WHO.list.find(x => x.id === b.dataset.id); if (!p) return; const id = p.id, same = id === WHO.now, go = () => { if (!who.open || !$('.going', who)) return; same ? who.close() : switchTo(id); };
+  const map = k => { const o = raw.get(slot(k, id)); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }, q = palate(map('wall.pins'), map('affiche.kept')), from = $('.face', b).getBoundingClientRect(); who.style.setProperty('--c', CAST[p.face][1]);
+  who.innerHTML = `<div class="cast going"><div class="portrait${q.n ? ' lit' : ''}">${face(p.face)}${q.n ? wheel(q, true) : ''}</div><h2>${esc(called(p))}</h2><p class="loading" role="status"><span>Loading</span><i></i></p></div>`; const box = $('.portrait', who), to = box.getBoundingClientRect(); who.scrollTop = 0;
+  if (!still()) { box.animate([{ transform: `translate(${from.left + from.width / 2 - to.left - to.width / 2}px,${from.top + from.height / 2 - to.top - to.height / 2}px) scale(${from.width / to.width})` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.75,.2,1)' }); }
+  setTimeout(() => turn($('.wheel', who), q.v, 850), still() ? 0 : 260); setTimeout(go, still() ? 500 : q.n ? 1650 : 900);
+}
 who.addEventListener('close', () => { draft = null; try { sessionStorage.setItem('affiche.here', WHO.now); } catch {} });
 who.addEventListener('input', e => { if (e.target.id === 'pn' && draft) draft.name = e.target.value; });
 who.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.id !== 'pn' || !draft.name.trim() || (!draft.fresh && draft.name === me().name)) return; e.preventDefault(); draft.fresh ? $('.pics [aria-pressed=true]', who).focus() : $('[data-w=save]', who).click(); });
 who.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const w = b.dataset.w, again = f => { drawWho('edit'); $(f, who)?.focus({ preventScroll: true }); };
   if (w === 'x') return who.close(); if (w === 'pick') return openWho('pick'); if (w === 'send') return openWho('send');
-  if (w === 'as') return b.dataset.id === WHO.now ? who.close() : switchTo(b.dataset.id);
+  if (w === 'as') return comeIn(b);
   if (w === 'edit') { draft = { ...me(), plezy: store.get('affiche.plezy') }; return openWho('edit'); }
   if (w === 'new') { const used = WHO.list.map(p => p.face), left = CAST.map((_, k) => k).filter(k => !used.includes(k)); draft = { id: newId(6), uid: newId(10), name: '', face: left[Math.floor(Math.random() * left.length)] ?? 0, plezy: false, fresh: true }; return openWho('edit'); }
   if (w === 'face') { draft.face = +b.dataset.f; return again(`[data-f="${b.dataset.f}"]`); }
@@ -645,6 +672,7 @@ who.addEventListener('click', e => {
   if (w === 'take') return takeIn();
 });
 $('#bWho').onclick = () => openWho('pick');
+for (const type of ['pointerover', 'focusin']) who.addEventListener(type, e => { const p = WHO.list.find(x => x.id === e.target.closest?.('.crew [data-id]')?.dataset.id); if (p) who.style.setProperty('--c', CAST[p.face][1]); });
 let syncT = 0; addEventListener('storage', e => { // the same browser, another tab
   if (e.key === 'affiche.who') { WHO = { now: WHO.now, list: readWho().list }; return WHO.list.some(p => p.id === WHO.now) ? drawMe() : location.reload(); }
   if (!['wall.pins', 'wall.nope', 'wall.later', 'affiche.seen', 'affiche.kept'].some(k => slot(k) === e.key)) return;
