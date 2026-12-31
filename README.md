@@ -25,5 +25,6 @@ Optional: a free OMDb key (https://www.omdbapi.com/apikey.aspx), saved the same 
 ## Good to know
 
 - The key stays on GitHub. It is never in the website.
-- Favourites and saved titles stay in each browser.
+- Profiles, favourites and Watch later stay in each browser. "Use it on another device" copies a profile with a link or a QR code. The list travels inside the link itself and is never sent to a server.
+- Crunchyroll, MUBI, TF1+ and M6+ show up once you tick them in Filters.
 - TMDB is free for non-commercial use. The credit in About must stay.
