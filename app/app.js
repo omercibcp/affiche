@@ -802,13 +802,13 @@ function drawWho(screen) {
 }
 const loadQr = () => window.qrcode ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'qr.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
 const switchTo = id => { WHO.now = id; saveWho(); try { sessionStorage.setItem('affiche.here', id); } catch {} document.body.classList.add('leaving'); who.close(); setTimeout(() => location.reload(), 160); };
-/* Choosing a profile: its picture comes to the middle, and the taste of that person is drawn over it while the wall gets ready. */
+/* Choosing a profile: its picture comes to the middle while the wall gets ready. */
 function comeIn(b, given) {
   const p = WHO.list.find(x => x.id === (given || b.dataset.id)); if (!p) return; const id = p.id, same = id === WHO.now, go = () => { if (!who.open || !$('.going', who)) return; if (same) { document.body.classList.remove('shut'); who.close(); } else switchTo(id); };
-  const map = k => { const o = raw.get(slot(k, id)); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }, q = palate(map('wall.pins'), map('affiche.kept')), from = $('.face', b || who).getBoundingClientRect(); who.style.setProperty('--c', CAST[p.face][1]);
-  who.innerHTML = `<div class="cast going"><div class="portrait${q.n ? ' lit' : ''}">${face(p.face)}${q.n ? wheel(q, true) : ''}</div><h2>${esc(called(p))}</h2><p class="loading" role="status"><span>Loading</span><i></i></p></div>`; const box = $('.portrait', who), to = box.getBoundingClientRect(); who.scrollTop = 0;
+  const from = $('.face', b || who).getBoundingClientRect(); who.style.setProperty('--c', CAST[p.face][1]);
+  who.innerHTML = `<div class="cast going"><div class="portrait">${face(p.face)}</div><h2>${esc(called(p))}</h2><p class="loading" role="status"><span>Loading</span><i></i></p></div>`; const box = $('.portrait', who), to = box.getBoundingClientRect(); who.scrollTop = 0;
   if (!still()) { box.animate([{ transform: `translate(${from.left + from.width / 2 - to.left - to.width / 2}px,${from.top + from.height / 2 - to.top - to.height / 2}px) scale(${from.width / to.width})` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.75,.2,1)' }); }
-  setTimeout(() => turn($('.wheel', who), q.v, 850), still() ? 0 : 260); setTimeout(go, still() ? 500 : q.n ? 1650 : 900);
+  setTimeout(go, still() ? 250 : 650);
 }
 who.addEventListener('cancel', e => { if (shut()) e.preventDefault(); });
 who.addEventListener('submit', e => { e.preventDefault(); onForm(e.target); });
