@@ -661,7 +661,7 @@ function drawDecide(ask) {
 }
 function fan() { // a hand of the likeliest covers, so you see your answers working
   const f = $('#fan'); if (!f) return; const [c, loose] = candidates(true), top = [...c].sort((a, b) => fitness(b) + quality(b) / 30 + era(b) - fitness(a) - quality(a) / 30 - era(a)).slice(0, 5); glow(top[0]);
-  f.innerHTML = top.map((t, i) => `<div class="c" style="${tint(t)};transform:rotate(${(i - (top.length - 1) / 2) * 11}deg)">${cover(t, 'portrait')}</div>`).join('') ; $('#fit').textContent = !c.length ? 'No titles left. Check your filters.' : loose ? 'No exact match, but close ones' : `${c.length} title${c.length === 1 ? '' : 's'} fit`;
+  f.innerHTML = top.map((t, i) => `<div class="c" style="${tint(t)};transform:rotate(${(i - (top.length - 1) / 2) * 11}deg)">${cover(t, 'portrait')}</div>`).join('') ; $('#fit').textContent = !c.length ? 'No titles left. Check your filters.' : loose ? 'No exact match, but close ones' : c.length === 1 ? '1 title fits' : `${c.length} titles fit`;
 }
 function drawDuo() {
   const c = [...candidates(true)[0]].sort((a, b) => fitness(b) + quality(b) / 30 + era(b) - fitness(a) - quality(a) / 30 - era(a)), five = [];
