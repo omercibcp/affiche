@@ -24,6 +24,7 @@ const memo = async (name, d) => { try { return JSON.parse(await fs.readFile(path
 const remember = async (name, v) => { await fs.mkdir(path.join(root, '.cache'), { recursive: true }); await fs.writeFile(path.join(root, '.cache', name), JSON.stringify(v)); };
 const IDS = 'affiche.live.ids', kept = new Map([[IDS, JSON.stringify(await memo('ids.json', {}))]]); // a title keeps its id from day to day
 const win = { fetch: (...a) => fetch(...a), localStorage: { get length() { return kept.size; }, key: i => [...kept.keys()][i] ?? null, getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, String(v)); }, removeItem: k => { kept.delete(k); } } };
+new Function('window', await fs.readFile(path.join(app, 'types.js'), 'utf8'))(win); // names the small themes (space, heists, whodunits) from TMDB's keywords
 new Function('window', await fs.readFile(path.join(app, 'live.js'), 'utf8'))(win);
 const Live = win.Live;
 const tidyText = s => (s || '').replace(/(\d)[\u2013\u2014](\d)/g, '$1-$2').replace(/\s*[\u2013\u2014]\s*/g, ', '); // no long dashes
@@ -150,11 +151,11 @@ await fs.mkdir(path.dirname(logoFile), { recursive: true }); await fs.writeFile(
 say(`Title logos: ${withLogo.filter(t => t.img.logo).length} of ${T.length + C.length}, ${withLogo.filter(t => t.img.logoDark).length} turned white.`);
 
 const logos = await Live.logos().catch(() => ({})); say(`Logos: ${Object.keys(logos).join(', ') || 'none, so names in letters'}.`);
-const slim = t => { const o = {}; for (const k of ['id', 'title', 'title_fr', 'type', 'year', 'season', 'date', 'note', 'platforms', 'released', 'genres', 'moods', 'runtime', 'minutes', 'synopsis', 'why', 'rt', 'imdb', 'ranks', 'links', 'tmdb', 'trailerKey', 'director', 'creators', 'added', 'rel']) { const v = t[k]; if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) o[k] = v; }
+const slim = t => { const o = {}; for (const k of ['id', 'title', 'title_fr', 'type', 'year', 'season', 'date', 'note', 'platforms', 'released', 'genres', 'moods', 'runtime', 'minutes', 'synopsis', 'why', 'rt', 'imdb', 'ranks', 'links', 'tmdb', 'trailerKey', 'director', 'creators', 'added', 'rel', 'tags']) { const v = t[k]; if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) o[k] = v; }
   if (t.live) o.live = true; if (t.kids) o.kids = true; if (t.next_episode >= today.toISOString().slice(0, 10)) o.next = t.next_episode; if (t.cast?.length) o.cast = t.cast.slice(0, 4).map(c => ({ name: c.name || c })); if (t.img) o.img = { poster: t.img.poster, backdrop: t.img.backdrop, ...(t.img.clean ? { clean: t.img.clean } : {}), ...(t.img.logo ? { logo: t.img.logo, logoR: Math.round((t.img.logoR || 2.6) * 100) / 100, ...(t.img.logoDark ? { logoDark: true } : {}) } : {}) }; if (t.providers?.link) o.providers = { link: t.providers.link };
   if (t.trailerKey) o.links = { ...o.links, trailer: 'https://www.youtube.com/watch?v=' + t.trailerKey }; return o; };
 const S = await list('starters.js', 'STARTERS');
-await pool(S, 6, async s => { const r = (await Live.search(s.title)).find(x => x.type === s.type && Math.abs((x.year || 0) - s.year) < 2); if (r?.img) { await Live.details(r).catch(() => {}); s.img = slim(r).img; s.tmdb = r.tmdb; if (r.rel?.length) s.rel = r.rel; } });
+await pool(S, 6, async s => { const r = (await Live.search(s.title)).find(x => x.type === s.type && Math.abs((x.year || 0) - s.year) < 2); if (r?.img) { await Live.details(r).catch(() => {}); s.img = slim(r).img; s.tmdb = r.tmdb; if (r.rel?.length) s.rel = r.rel; if (r.tags?.length) s.tags = r.tags; } });
 
 const lines = (name, items) => `const ${name} = [\n${items.map(x => JSON.stringify(x).replace(/</g, '\\u003c')).join(',\n')}\n];\n`;
 const nice = today.toLocaleString('en-GB', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
