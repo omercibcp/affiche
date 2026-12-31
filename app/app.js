@@ -159,7 +159,7 @@ function enjoy(id, from) {
   waiting[k] = stateOf(t); markTiles(k); $$('[data-seen]').forEach(b => { if (by.get(b.dataset.seen)?.key === k) b.hidden = on; }); keep(); flush(); taste.cache = null;
   $$(`[data-enj]`).forEach(b => { if (by.get(b.dataset.enj)?.key !== k) return; b.setAttribute('aria-pressed', on); const s = $('span', b); if (s) s.textContent = on ? 'Enjoyed' : 'I enjoyed this'; b.classList.remove('just'); if (on) { void b.offsetWidth; b.classList.add('just'); } });
   if (on) cheer(); showLater(k, false, on);
-  const l = leans(2); say(on && view === 'enjoyed' && CARDS && favs().length === ENOUGH ? 'That makes five. Your card is ready at the top.' : on ? `Noted.${l.length ? ` More ${l.join(' and ')} in For you.` : ''}` : `${t.title} is no longer a favourite.`);
+  const l = leans(2); say(on && view === 'enjoyed' && favs().length === ENOUGH ? 'That makes five. Your card is at the top.' : on ? `Noted.${l.length ? ` More ${l.join(' and ')} in For you.` : ''}` : `${t.title} is no longer a favourite.`);
   if (view === 'enjoyed') { const r = $('[data-row=mine]'); if (r && !r.contains(from)) r.outerHTML = mineRow(); drawTaste(); $('#lead').textContent = leadText(); if (from?.isConnected) page.scrollTop += from.getBoundingClientRect().top - y; } // the cover you pressed stays under your finger
   if (view === 'lists') { const r = $('[data-row=you]'); if (r && !r.contains(from)) r.outerHTML = youRow(); drawLater(); }
 }
@@ -467,34 +467,7 @@ const row = (name, items, o = {}) => items.length ? `<section class="row ${o.cls
 let heroId = null;
 const youRow = () => taste().n ? row('For you', forYou(pool().filter(t => t.id !== heroId)), { id: 'you', why: because }) || '<section data-row="you"></section>' : `<section class="row" data-row="you"><div class="hd"><h2>For you</h2></div><div class="ask"><p>Mark a few films and series you have enjoyed. This list then follows your taste, with no ratings to give.</p><button class="btn" data-go="enjoyed">Choose some favourites</button></div></section>`;
 const mineRow = () => row('Your favourites', favs(), { id: 'mine' }) || '<section data-row="mine"></section>';
-/* The taste wheel: the same eight themes for everyone, so two people can compare their shapes. The strongest theme touches the rim. */
-const THEMES = [['Adventure', ['Adventure'], 'The explorer', 'adventures', 'an adventure'], ['Fantasy', ['Fantasy'], 'The dreamer', 'fantasy', 'fantasy'], ['Sci-fi', ['Sci-fi'], 'The stargazer', 'sci-fi', 'sci-fi'], ['Action', ['Action', 'War', 'Western', 'Sport'], 'The thrill seeker', 'action', 'action'], ['Thriller', ['Thriller', 'Crime', 'Mystery', 'Heist'], 'The detective', 'thrillers', 'a thriller'], ['Horror', ['Horror'], 'The night owl', 'horror', 'horror'], ['Drama', ['Drama', 'Romance', 'Period', 'History', 'Biopic', 'Political'], 'The storyteller', 'dramas', 'a drama'], ['Comedy', ['Comedy', 'Satire', 'Family', 'Animation'], 'The entertainer', 'comedies', 'a comedy']];
-const themesOf = t => THEMES.map(([, g]) => t.genres.some(x => g.includes(x)) ? 1 : 0);
-function palate(likes, kept = {}) { // likes and kept copies of any profile, not only the one in use
-  const seenKeys = new Set(), mine = [], add = t => { if (t?.key in likes && !seenKeys.has(t.key)) { seenKeys.add(t.key); mine.push(themesOf(t)); } }; [...T, ...saved, ...S, ...U].forEach(add);
-  for (const k in kept) if (k in likes && !seenKeys.has(k) && Array.isArray(kept[k]?.genres)) { seenKeys.add(k); mine.push(themesOf(kept[k])); }
-  const every = T.map(themesOf), hits = THEMES.map((_, a) => mine.reduce((s, m) => s + m[a], 0)), raw = hits.map((h, a) => h * Math.log(1 + every.length / (1 + every.reduce((s, m) => s + m[a], 0)))), top = Math.max(...raw, 0); // a drama counts for less than a western: there are so many of them
-  return { n: mine.length, hits, v: raw.map(x => top ? x / top : 0) };
-}
-const gradeOf = x => x >= .85 ? 'A' : x >= .62 ? 'B' : x >= .4 ? 'C' : x >= .18 ? 'D' : 'E', polar = (deg, r) => { const w = (deg - 90) * Math.PI / 180; return [Math.cos(w) * r, Math.sin(w) * r]; }, xy = p => p.map(n => n.toFixed(2)).join();
-/* A cut gem in a lens. Every arm has a ridge and four facets, and each facet takes its tone from one light, up on the left. */
-const TONES = ['#48540f', '#66751a', '#8b9c26', '#b3c92f', '#dcff3c', '#ebff86', '#f6ffc4'], STEP = 360 / THEMES.length, armOf = x => 100 * (.18 + .82 * Math.max(0, x) ** .85);
-const facets = v => v.map((x, a) => {
-  const deg = a * STEP, R = armOf(x), tip = polar(deg, R), mid = polar(deg, R * .46), side = d => { const o = v[(a + d + THEMES.length) % THEMES.length]; return polar(deg + d * STEP / 2, Math.min(R, armOf(o)) * .36 + Math.max(R, armOf(o)) * .2); };
-  return [-1, 1].flatMap(d => { const n = side(d), w = (deg + d * 90 - 90) * Math.PI / 180, lit = Math.cos(w) * -.62 + Math.sin(w) * -.78, tone = k => TONES[clamp(0, Math.round(3.100 + lit * 2.200 + k), 6)]; return [[`0,0 ${xy(mid)} ${xy(n)}`, tone(0)], [`${xy(mid)} ${xy(tip)} ${xy(n)}`, tone(lit > 0 ? 1 : -1)]]; });
-}).flat();
-const arc = (deg, r, low) => { const [a, b] = low ? [deg + 40, deg - 40] : [deg - 40, deg + 40]; return `M${xy(polar(a, r))}A${r} ${r} 0 0 ${low ? 0 : 1} ${xy(polar(b, r))}`; };
-const LENS = `<g class="lens"><circle r="139"/><circle r="135.500" class="thin"/><path class="thin" d="${Array.from({ length: 192 }, (_, k) => k % 24 ? k % 8 ? `M${xy(polar(k * 1.875, 135.5))}L${xy(polar(k * 1.875, k % 4 ? 133 : 131.500))}` : '' : '').join('')}"/><path d="${Array.from({ length: 24 }, (_, k) => `M${xy(polar(k * 15, 135.5))}L${xy(polar(k * 15, k % 3 ? 129.500 : 128))}`).join('')}"/></g><g class="scale">${[42, 61, 80, 100].map(r => `<circle r="${r}"/>`).join('')}<path d="${THEMES.map((_, a) => `M0,0L${xy(polar(a * STEP, 100))}`).join('')}"/></g>`;
-let wheelId = 0;
-const wheel = (p, bare) => { const id = `w${++wheelId}`; return `<svg class="wheel${bare ? ' bare' : ''}" viewBox="${bare ? '-142 -142 284 284' : '-164 -164 328 328'}" role="img" aria-label="Your taste: ${esc(THEMES.map(([n], a) => `${n} ${gradeOf(p.v[a])}`).join(', '))}">${LENS}<g class="gem">${facets(p.v.map(() => 0)).map(([d, c]) => `<polygon points="${d}" fill="${c}" stroke="${c}"/>`).join('')}</g>${bare ? '' : THEMES.map(([n], a) => { const deg = a * STEP, low = deg > 100 && deg < 260, g = gradeOf(p.v[a]), [x, y] = polar(deg, 115); return `<path id="${id}${a}" d="${arc(deg, low ? 154.500 : 146.500, low)}" fill="none"/><text class="nm"><textPath href="#${id}${a}" startOffset="50%" text-anchor="middle">${n}</textPath></text><text class="gr g${g}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" dy=".36em" text-anchor="middle">${g}</text>`; }).join('')}</svg>`; };
-function turn(svg, to, ms = 900) { // the arms shoot out one after the other, or glide from where they were
-  if (!svg) return; const gem = $('.gem', svg), poly = $$('polygon', gem), fresh = !svg.was, from = svg.was || to.map(() => 0), t0 = performance.now(), wait = fresh ? .32 : 0; svg.was = to;
-  const put = v => facets(v).forEach(([d, c], k) => { poly[k].setAttribute('points', d); poly[k].setAttribute('fill', c); poly[k].setAttribute('stroke', c); });
-  if (still() || ms < 1) return put(to); const out = k => { k = clamp(0, k, 1); return fresh ? 1 + 1.9 * (k - 1) ** 3 + .9 * (k - 1) ** 2 : 1 - (1 - k) ** 4; };
-  const go = now => { if (svg.was !== to) return; const k = Math.min(1, (now - t0) / ms); put(to.map((x, a) => from[a] + (x - from[a]) * out((k - wait * a / THEMES.length) / (1 - wait)))); if (fresh) gem.setAttribute('transform', `rotate(${((1 - k) ** 3 * -28).toFixed(2)})`); if (k < 1 && svg.isConnected) requestAnimationFrame(go); else if (fresh) gem.removeAttribute('transform'); }; put(from); requestAnimationFrame(go);
-}
-const tasteCard = p => { if (!p.n) return ''; const o = p.v.map((x, a) => [x, a]).sort((a, b) => b[0] - a[0]), [a, b] = o.map(x => x[1]); return `<div class="says"><strong>${THEMES[a][2]}</strong><p>${p.n < 3 ? 'Your shape is only starting. ' : ''}${THEMES[a][0]} comes first${o[1][0] > .3 ? `, then ${THEMES[b][0].toLowerCase()}` : ''}.${p.n > 1 ? ` ${p.hits[a]} of your ${p.n} favourites ${p.hits[a] === 1 ? `is ${THEMES[a][4]}` : `are ${THEMES[a][3]}`}.` : ''}</p></div>`; };
-function drawTaste() { const box = $('#taste'); if (!box) return; if (TRY) return drawType(box); const p = palate(likes, kept), old = $('.wheel', box); if (!p.n) { box.innerHTML = ''; return; } const was = old?.was; box.innerHTML = tasteCard(p) + wheel(p); const w = $('.wheel', box); if (was) w.was = was; turn(w, p.v, was ? 600 : 1000); }
+const drawTaste = () => { const box = $('#taste'); if (box) drawType(box); };
 const NAME = { film: 'Top films on ', series: 'Top series on ', all: 'Top on ' };
 const tops = (p, P) => ['all', 'film', 'series'].map(l => { const at = t => t.ranks.find(r => r.platform === p && r.list === l && r.pos <= 10 && !/TMDB/.test(r.source)); return { l, at, x: P.filter(at).sort((a, b) => at(a).pos - at(b).pos) }; }).filter(o => o.x.length > 3);
 // A phone gets the first rows at once and the others a moment later, so the page opens without waiting for all of them.
@@ -535,24 +508,18 @@ function drawComing() {
     + `<p class="lead fine">Dates announced for France${INFO.auto ? '' : `, read ${esc(INFO.checked || '')}`}. Platforms sometimes move them.</p>`;
 }
 const leadText = () => { const n = favs().length; return n > 2 ? 'This shapes your For you list. Nothing here is a rating.' : `Choose three or more you loved${n ? `, ${3 - n} to go` : ''}. Your For you list then starts to fit you.`; };
-/* ---- which viewer are you (the older taste chart is still there with ?test=chart) ---- */
-const TRY = !/[?&]test=chart/.test(location.search), CARDS = !/[?&]test=posters/.test(location.search), ENOUGH = 5; // a tarot deck; the film posters are still there with ?test=posters
-let casting = null, spinning = 0; // the two files are only fetched on this page
-const cast = () => casting ||= Promise.all(['types.js', CARDS ? 'tarot.js' : 'posters.js'].map(f => new Promise((ok, no) => { const e = document.createElement('script'); e.src = f; e.onload = ok; e.onerror = no; document.head.append(e); }))).catch(e => { casting = null; throw e; });
-const sheetOf = id => { const p = POSTERS[id]; return p.url ||= 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450" width="600" height="900">${p.svg}</svg>`); };
-const poster = (id, stars) => { const p = POSTERS[id], who = me().name || 'you'; return `<div class="ps" style="--b:${p.base};--i:${p.ink}"><img src="${sheetOf(id)}" alt="${id === 'soon' ? 'A cinema seat in the spotlight. Coming soon.' : `Film poster: ${esc(Taste.typeById[id].name)}`}">${stars?.length ? `<p class="bill"><span>starring</span> ${stars.map((x, i) => `${i && i === stars.length - 1 ? '<span>and</span> ' : ''}${esc(x)}`).join(' &nbsp;')}<br><span>directed by</span> ${esc(who)}</p>` : ''}</div>`; };
+/* ---- which viewer are you: twelve cards, and the one that fits your favourites turns over ---- */
+const ENOUGH = 5; let casting = null, turning = 0, playing = null; // the two files are only fetched on this page
+const cast = () => casting ||= Promise.all(['types.js', 'tarot.js'].map(f => new Promise((ok, no) => { const e = document.createElement('script'); e.src = f; e.onload = ok; e.onerror = no; document.head.append(e); }))).catch(e => { casting = null; throw e; });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // What someone's marks say, and which type they are. A new type has to win clearly, so that one more film does not flip it back and forth.
 function castOf() {
   const mine = favs(), r = Taste.sort(mine, all()), old = store.get('affiche.type', {}), top = r.marks[0], held = r.marks.find(m => m.id === old.id);
   const id = held && held.s > -.1 && top.s < held.s + .35 ? held.id : top.id, second = r.marks.find(m => m.id !== id);
-  return { ...r, mine, id, second: second.s > r.marks[0].s * .45 ? second.id : null, shown: !!old.id, was: old.id && old.id !== id ? old.id : old.was, order: r.marks.filter(m => m.id !== id).map(m => m.id) };
+  return { ...r, mine, id, second: second.s > r.marks[0].s * .45 ? second.id : null, shown: !!old.id, before: old.id && old.id !== id ? old.id : null, was: old.id && old.id !== id ? old.id : old.was, order: r.marks.filter(m => m.id !== id).map(m => m.id) };
 }
 const typeFit = id => t => { const w = Taste.typeById[id].w; return [...(t.genres || []).map(g => 'g' + g), ...(t.moods || []).map(m => 'm' + m), ...Taste.tagsOf(t).map(x => '#' + x)].reduce((a, k) => a + (w[k] || 0), 0); };
-function dealOne() {
-  const f = typeFit(castOf().id), c = pool().filter(t => !known(t) && !shown.includes(t.id) && f(t) >= .9).sort((a, b) => f(b) + fitness(b) - f(a) - fitness(a)).slice(0, 8); if (!c.length) return setView('decide');
-  const t = c[Math.floor(Math.random() * c.length)]; shown.push(t.id); store.set('affiche.shown', shown.slice(-40)); current = { id: t.id, loose: `Dealt to ${Taste.typeById[castOf().id].name}.` }; setView('decide');
-}
+const dealt = id => { const f = typeFit(id), kids = id === 'kid' || favs().some(t => t.kids), from = pool().filter(t => !known(t) && (kids || !t.kids)).map(t => [f(t), t]), good = from.filter(x => x[0] >= .9); return (good.length > 5 ? good : from.filter(x => x[0] >= .5)).map(([v, t]) => [v + fitness(t), t]).sort((a, b) => b[0] - a[0]).slice(0, 16).map(x => x[1]); };
 const starsOf = c => { const w = Taste.typeById[c.id].w, fit = t => (t.genres || []).reduce((a, g) => a + (w['g' + g] || 0), 0) + (t.moods || []).reduce((a, m) => a + (w['m' + m] || 0), 0) + Taste.tagsOf(t).reduce((a, x) => a + (w['#' + x] || 0), 0); return [...c.mine].filter(t => t.title.length < 27).sort((a, b) => fit(b) - fit(a)).slice(0, 4).map(t => t.title); };
 const habits = m => {
   const n = m.length, s = m.filter(t => t.type === 'series').length, out = [], old = m.filter(t => t.year && t.year < 1995).length, now = m.filter(t => t.year >= TODAY.getFullYear() - 2).length, rt = m.filter(t => t.rt).map(t => t.rt), avg = rt.reduce((a, b) => a + b, 0) / rt.length, long = m.filter(t => t.type === 'film' && t.minutes).map(t => t.minutes), len = long.reduce((a, b) => a + b, 0) / long.length;
@@ -568,52 +535,35 @@ function insideOf(c, n) {
   return (clues.length ? `<section class="clues"><h3>What gave you away</h3><ul>${clues.map(p => `<li>${threeOf(p.titles)}<strong>${esc(p.name)}</strong><span>${p.count} of your ${n}</span></li>`).join('')}</ul></section>` : '')
     + `<section class="mix"><h3>Your genres, and what you like inside them</h3><ul>${G.map(g => `<li><strong>${esc(g.name)}</strong><i style="--w:${(g.count / most).toFixed(2)}"></i><b>${g.count}</b><span>${g.subs.length ? esc(g.subs.map(x => x.name).join(', ')) : ''}</span></li>`).join('')}</ul></section>`;
 }
-function drawType(box) {
-  if (!window.Taste || !(CARDS ? window.TAROT : window.POSTERS)) { box.innerHTML = ''; return cast().then(() => { if (box.isConnected) { drawType(box); } }, () => { box.innerHTML = '<p class="oops">Your poster could not be loaded. Open this page again when you are online.</p>'; }); }
-  if (spinning) return; const mirror = box.closest('.mirror'), c = castOf(), n = c.mine.length, left = ENOUGH - n; mirror.classList.toggle('typed', true); if (CARDS) return drawCards(box, c, n, left);
-  if (left > 0 || !c.shown) {
-    mirror.classList.remove('known');
-    box.innerHTML = `<div class="who">${poster('soon')}<div class="tx"><h2>${left > 0 ? 'Your poster is being made' : 'Your poster is ready'}</h2><p class="big">${left > 0 ? `There are twelve kinds of viewer. Mark ${left === ENOUGH ? `${ENOUGH} films or series` : `${left} more`} you enjoyed and you will find out which one you are.` : `${plural(n, 'title')} were enough to find out which of the twelve viewers you are.`}</p>${left > 0 ? `<p class="seats" role="img" aria-label="${n} of ${ENOUGH}">${Array.from({ length: ENOUGH }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</p>` : '<p><button class="btn" data-cast>Show me who I am</button></p>'}</div></div>`; return;
-  }
-  store.set('affiche.type', { id: c.id, was: c.was }); mirror.classList.add('known');
-  const t = Taste.typeById[c.id], two = c.second && Taste.typeById[c.second];
-  box.innerHTML = `<div class="who">${poster(c.id, starsOf(c))}<div class="tx"><h2>${esc(t.name)}</h2><p class="big">${esc(t.you)}</p>${two ? `<p>There is also some of <strong>${esc(two.name)}</strong> in you.</p>` : ''}<p>${esc(habits(c.mine))}</p>${c.was && c.was !== c.id && Taste.typeById[c.was] ? `<p class="soft">You used to be ${esc(Taste.typeById[c.was].name)}.</p>` : ''}<p class="acts"><button class="btn two" data-cast>Play it again</button></p></div></div>`
-    + insideOf(c, n)
-    + `<section class="others"><h3>The other eleven</h3><p>The nearest to you comes first.</p><ul>${c.order.map(id => `<li>${poster(id)}<span>${esc(Taste.typeById[id].line)}</span></li>`).join('')}</ul></section>`;
-}
-/* The same answer as a tarot deck: pick a face-down card, it turns over, and two more are laid beside it. */
 const faceOf = id => (faceOf[id] ||= 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 520" width="600" height="1040">${TAROT[id]}</svg>`));
 const cardOf = (id, cls = '') => `<div class="card ${cls}"><img src="${faceOf(id)}" alt="${id === 'back' ? '' : `Tarot card: ${esc(Taste.typeById[id].name)}${/turned/.test(cls) ? ', upside down' : ''}`}">${/live/.test(cls) ? '<i class="foil"></i>' : ''}</div>`;
-function drawCards(box, c, n, left) {
-  const mirror = box.closest('.mirror'); mirror.classList.toggle('known', left <= 0 && c.shown);
-  if (left > 0) { box.innerHTML = `<div class="who">${cardOf('back')}<div class="tx"><h2>The deck is waiting</h2><p class="big">Twelve cards, twelve kinds of viewer, and one of them is you. Mark ${left === ENOUGH ? `${ENOUGH} films or series` : `${left} more`} you enjoyed and you can draw.</p><p><button class="btn" data-mark>Choose titles</button></p><p class="seats" role="img" aria-label="${n} of ${ENOUGH}">${Array.from({ length: ENOUGH }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</p></div></div>`; return; }
-  if (!c.shown || drawCards.again) { layDeck(box); return; }
-  store.set('affiche.type', { id: c.id, was: c.was }); const t = Taste.typeById[c.id], two = Taste.typeById[c.second || c.order[0]], far = Taste.typeById[[c.far, ...c.order.slice().reverse()].find(x => x !== c.id && x !== two.id)], stars = starsOf(c);
-  box.innerHTML = `<div class="who">${cardOf(c.id, 'live')}<div class="tx"><h2>${esc(t.name)}</h2><p class="big">${esc(t.you)}</p><p>${stars.length > 1 ? `Dealt by <strong>${esc(stars.slice(0, -1).join(', '))}</strong> and <strong>${esc(stars[stars.length - 1])}</strong>.` : ''} ${esc(habits(c.mine))}</p>${c.was && c.was !== c.id && Taste.typeById[c.was] ? `<p class="soft">Last time you drew ${esc(Taste.typeById[c.was].name)}.</p>` : ''}<p class="acts"><button class="btn" data-deal>Deal me something to watch</button><button class="btn two" data-cast>Shuffle again</button></p></div></div>`
-    + `<section class="spread"><div>${cardOf(two.id)}<div><h3>Beside you, ${esc(two.name)}</h3><p>${esc(two.also)}</p></div></div><div>${cardOf(far.id, 'turned')}<div><h3>Against you, ${esc(far.name)}</h3><p>${esc(far.not)}</p></div></div></section>`
-    + insideOf(c, n) + `<section class="others deck"><h3>The rest of the deck</h3><p>The nearest to you comes first.</p><ul>${c.order.map(id => `<li>${cardOf(id)}<span>${esc(Taste.typeById[id].line)}</span></li>`).join('')}</ul></section>`;
+function drawType(box) {
+  if (!window.Taste || !window.TAROT) { box.innerHTML = ''; return cast().then(() => { if (box.isConnected) drawType(box); }, () => { box.innerHTML = '<p class="oops">Your card could not be loaded. Open this page again when you are online.</p>'; }); }
+  const mirror = box.closest('.mirror'), c = castOf(), n = c.mine.length, left = ENOUGH - n; mirror.classList.add('typed'); mirror.classList.toggle('known', left <= 0);
+  if (left > 0) { playing = null; box.innerHTML = `<div class="who">${cardOf('back')}<div class="tx"><h2>${left === ENOUGH ? 'Which one are you?' : left === 1 ? 'One more' : `${left} more to go`}</h2><p class="big">There are twelve cards, one for each kind of viewer. Mark five films or series you enjoyed, and yours turns over.</p><p class="seats" role="img" aria-label="${n} of ${ENOUGH}">${Array.from({ length: ENOUGH }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</p><p class="acts"><button class="btn" data-mark>Choose titles</button></p></div></div>`; return; }
+  const t = Taste.typeById[c.id], two = Taste.typeById[c.second || c.order[0]], far = Taste.typeById[[c.far, ...c.order.slice().reverse()].find(x => x !== c.id && x !== two.id)], stars = starsOf(c), fresh = !c.shown || c.before, mid = turning === c.id; // a new card, or one that is turning right now
+  box.innerHTML = `<div class="who${fresh || mid ? ' covered' : ''}">${fresh || mid ? `<div class="turner"><div>${cardOf(c.before || 'back')}${cardOf(c.id, 'front')}</div></div>` : cardOf(c.id, 'live')}<div class="tx"><h2 tabindex="-1">${esc(t.name)}</h2><p class="big">${esc(t.you)}</p><p>${stars.length > 1 ? `You owe it to <strong>${esc(stars.slice(0, -1).join(', '))}</strong> and <strong>${esc(stars[stars.length - 1])}</strong>.` : ''} ${esc(habits(c.mine))}</p>${c.was && c.was !== c.id && Taste.typeById[c.was] ? `<p class="soft">Before that, you were ${esc(Taste.typeById[c.was].name)}.</p>` : ''}</div></div>`
+    + handOf(c)
+    + `<section class="spread"><div>${cardOf(two.id)}<div><h3>Close to you, ${esc(two.name)}</h3><p>${esc(two.also)}</p></div></div><div>${cardOf(far.id, 'turned')}<div><h3>Far from you, ${esc(far.name)}</h3><p>${esc(far.not)}</p></div></div></section>` + insideOf(c, n);
+  $$('.hand .rail', box).forEach(ends); if (fresh || mid) turnOver(box, c);
 }
-function layDeck(box) {
-  box.innerHTML = `<div class="dealt"><h2>Pick a card</h2><p>It already knows.</p><div class="arc">${Array.from({ length: 12 }, (_, i) => `<button data-pick="${i}" style="--k:${(i - 5.5).toFixed(1)}" aria-label="Card ${i + 1} of 12">${cardOf('back')}</button>`).join('')}</div></div>`;
+/* What a card deals: titles you can watch now. Yours comes first, and pressing another one shows what that one would give you. */
+function handOf(c) {
+  if (!Taste.typeById[playing]) playing = null; const id = playing || c.id, t = Taste.typeById[id], mine = id === c.id, list = dealt(id);
+  return `<section class="hand">${row(mine ? 'Your card deals' : `${t.name} deals`, list, { note: mine ? 'Picked for you, on your platforms' : t.line }) || `<h2>${esc(t.name)}</h2><p class="soft">Nothing for this card with your filters.</p>`}<h3>Not tonight? Play another card</h3><ul class="deck">${[c.id, ...c.order].map(x => `<li><button data-play="${x}" aria-pressed="${x === id}" aria-label="${esc(Taste.typeById[x].name)}. ${esc(Taste.typeById[x].line)}">${cardOf(x)}</button></li>`).join('')}</ul></section>`;
 }
-function dealAgain() { if (spinning) return; const box = $('#taste'); drawCards.again = true; drawType(box); page.scrollTo({ top: 0, behavior: glide() }); $('.arc button', box)?.focus({ preventScroll: true }); }
-function pickCard(b) {
-  const box = $('#taste'), fan = b.closest('.arc'), c = castOf(); if (spinning || !fan) return; drawCards.again = false;
-  const done = () => { spinning = 0; store.set('affiche.type', { id: c.id, was: c.was }); if (view !== 'enjoyed' || !box.isConnected) return; drawType(box); $('.who', box)?.classList.add('landed'); const h = $('.who h2', box); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
-  if (still()) return done(); spinning = 1; const im = new Image(); im.src = faceOf(c.id);
-  const f = fan.getBoundingClientRect(), r = b.getBoundingClientRect(); fan.classList.add('picked'); b.classList.add('mine'); b.style.setProperty('--x', `${f.left + f.width / 2 - (r.left + r.width / 2)}px`);
-  b.insertAdjacentHTML('beforeend', cardOf(c.id, 'front')); setTimeout(() => b.classList.add('flip'), 750); setTimeout(done, 2300);
+function play(id) {
+  const old = $('.hand', page); if (!old) return; const x = $('.deck', old).scrollLeft, top = $('.deck', old).getBoundingClientRect().top; playing = id; old.outerHTML = handOf(castOf()); const now = $('.hand', page), deck = $('.deck', now);
+  deck.scrollLeft = x; $$('.rail', now).forEach(ends); page.scrollTop += deck.getBoundingClientRect().top - top; $(`[data-play="${id}"]`, now)?.focus({ preventScroll: true });
+  const r = $('.row', now)?.getBoundingClientRect(); if (r && r.top < page.getBoundingClientRect().top) page.scrollBy({ top: r.top - page.getBoundingClientRect().top - 12, behavior: glide() }); if (!still()) $('.rail', now)?.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.75,.2,1)' });
+}
+function turnOver(box, c) {
+  const w = $('.who', box), flip = $('.turner', w), keepIt = () => store.set('affiche.type', { id: c.id, was: c.was }), done = () => { turning = 0; if (w.isConnected) { w.classList.remove('covered'); flip.outerHTML = cardOf(c.id, 'live'); } };
+  if (still()) { keepIt(); return done(); }
+  const see = new IntersectionObserver(([x]) => { if (x.intersectionRatio < .55 || !w.isConnected) { if (!w.isConnected) see.disconnect(); return; } see.disconnect(); turning = c.id; keepIt(); setTimeout(() => flip.classList.add('over'), 350); setTimeout(() => w.classList.remove('covered'), 1000); setTimeout(done, 1500); }, { root: page, threshold: [.55, .8] }); see.observe(flip); // it waits until you can see it
 }
 page.addEventListener('pointermove', e => { const k = e.target.closest?.('.card.live'); if (!k || LITE || e.pointerType === 'touch' || still()) return; const r = k.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; k.style.cssText = `--rx:${((.5 - y) * 14).toFixed(1)}deg;--ry:${((x - .5) * 18).toFixed(1)}deg;--mx:${(x * 100).toFixed(0)}%;--my:${(y * 100).toFixed(0)}%`; });
 page.addEventListener('pointerout', e => { const k = e.target.closest?.('.card.live'); if (k && !k.contains(e.relatedTarget)) k.style.cssText = ''; });
-// The reveal: the posters go by, slower and slower, and stop on yours.
-function castNow() {
-  if (CARDS) return dealAgain(); const box = $('#taste'), c = castOf(), done = () => { spinning = 0; store.set('affiche.type', { id: c.id, was: c.was }); if (view !== 'enjoyed' || !box.isConnected) return; drawType(box); $('.who', box).classList.add('landed'); const h = $('.who h2', box); h.tabIndex = -1; h.focus({ preventScroll: true }); };
-  if (spinning) return; if (still()) return done();
-  const w = $('.who', box), im = $('img', w), others = Taste.TYPES.map(t => t.id).filter(x => x !== c.id).sort(() => Math.random() - .5), waits = [...Array(12).fill(75), 90, 105, 125, 150, 185, 230, 290, 370]; let i = 0; spinning = 1; w.classList.add('rolling'); [...others, c.id].forEach(id => { new Image().src = sheetOf(id); });
-  $('.tx', w).innerHTML = '<h2>And you are</h2>'; page.scrollTo({ top: 0, behavior: glide() });
-  const step = () => { if (!w.isConnected) { spinning = 0; return; } if (i === waits.length) return done(); im.src = sheetOf(others[i % others.length]); im.classList.toggle('odd', i % 2); setTimeout(step, waits[i++]); }; step();
-}
 function drawEnjoyed() {
   const hidden = T.filter(t => t.key in nope), n = favs().length; glow(favs()[0]);
   page.innerHTML = `<div class="mirror"><div class="lead"><h2>What you enjoyed</h2><p id="lead">${leadText()}</p></div><section id="taste" aria-label="Your taste"></section></div>${mineRow()}${seenRow()}${row('Films you may already love', S.filter(t => t.type === 'film'), { cls: 'taste', note: 'Select the ones you enjoyed' })}${row('Series you may already love', S.filter(t => t.type === 'series'), { cls: 'taste' })}${hidden.length ? `<div class="lead"><p>${hidden.length} hidden: ${esc(hidden.map(t => t.title).join(', '))}.</p><p style="margin-top:12px"><button class="btn two" data-unhide>Bring them back</button></p></div>` : ''}`;
@@ -636,7 +586,7 @@ page.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.enj) return enjoy(d.enj, b); if (d.seen) return markSeen(d.seen, b);
   if (d.go) return setView(d.go); if (d.open) return openSheet(d.open); if ('reset' in d) return resetFilters();
-  if ('deal' in d) return dealOne(); if ('mark' in d) return $('.row.taste', page).scrollIntoView({ behavior: glide() }); if ('cast' in d) return castNow(); if (d.pick) return pickCard(b);
+  if ('mark' in d) return $('.row.taste', page).scrollIntoView({ behavior: glide() }); if (d.play) return play(d.play);
   if ('unhide' in d) { for (const k in nope) waiting[k] = 0; nope = {}; keep(); flush(); taste.cache = null; return hold(drawEnjoyed); }
   if (b.classList.contains('arr')) { const r = $('.rail', b.parentNode); return r.scrollBy({ left: r.clientWidth * .8 * (b.classList.contains('n') ? 1 : -1), behavior: glide() }); }
   if (b.classList.contains('hit')) { const p = b.closest('[data-id]'), t = by.get(p.dataset.id); if (t.starter) return enjoy(t.id, b); return e.detail === 0 || wasOpen === p || !p.classList.contains('pan') ? openSheet(t.id) : openIn(p); }
@@ -1037,7 +987,6 @@ function step(dx, dy) {
   if (dy < 0 && bar?.tagName === 'HEADER') { if (view === 'wall' && !held) $('#modes [aria-pressed=true]').focus(); return true; } // up from the menu wraps to the bar at the bottom: in Orbit there is no other way there
   if (view === 'wall' && root === document.body && els[focus] && (now?.closest?.('.tile .enj') || (dy > 0 && now?.closest?.($('#ask').hidden ? 'header' : '#ask') && !$$('#ask button').some(x => x.getBoundingClientRect().top > now.getBoundingClientRect().bottom - 6)) || (dy < 0 && now?.closest?.('footer')))) { enter(); return true; } // the way back to the posters
   if (rail && dx && now.classList.contains('hit')) { const cell = now.closest('.ranked') || now.closest('.pan'), to = cell[dx > 0 ? 'nextElementSibling' : 'previousElementSibling']; if (to) { const h = $('.hit', to); h.focus({ preventScroll: true }); to.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: glide() }); } return true; }
-  if (dx && now?.closest?.('.arc')) { now[dx > 0 ? 'nextElementSibling' : 'previousElementSibling']?.focus({ preventScroll: true }); return true; }
   if (dx > 0 && now?.matches?.('#ask [data-have]:last-child')) { $('#ask [data-done]').focus(); return true; }
   if ($('.spin')) return true; // the reel is turning
   if (dy > 0 && root === document.body && view !== 'wall' && now?.closest?.('header')) { const first = $$('button', page).find(x => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length && !x.closest('.strip')); if (first) { page.scrollTop = 0; first.focus({ preventScroll: true }); (first.closest('.row') || first).scrollIntoView({ block: 'nearest', behavior: glide() }); if (!history.state?.page) past('push', { page: 1 }); return true; } }
