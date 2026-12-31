@@ -5,10 +5,10 @@
   Raise VERSION when a file is renamed or removed. Changed files are picked up by themselves.
 */
 "use strict";
-const VERSION = "affiche-shell-5";
+const VERSION = "affiche-shell-6";
 const SHELL = ["./", "index.html", "app.css", "brand.css", "covers.js", "data.js", "coming.js", "starters.js", "brand.js", "live.js", "app.js",
-  "manifest.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png"];
-const SHELL_FILE = /\.(html|css|js|webmanifest|png|svg|ico|woff2)$/;
+  "manifest.webmanifest", "favicon.svg", "cast.jpg", "icon-192.png", "icon-512.png"];
+const SHELL_FILE = /\.(html|css|js|webmanifest|png|jpg|svg|ico|woff2)$/;
 
 self.addEventListener("install", event => {
   // One missing file must not stop the others from being kept.

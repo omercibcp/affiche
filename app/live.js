@@ -53,7 +53,8 @@
   var MAX_WAIT = 60000;             // longer waits asked by the server are reported, not sat through
   var NEW_DAYS = 60;
 
-  var PLATFORMS = ["Netflix", "Prime Video", "Disney+", "HBO Max", "Apple TV", "Paramount+", "Canal+", "Arte"];
+  var PLATFORMS = ["Netflix", "Prime Video", "Disney+", "HBO Max", "Apple TV", "Paramount+", "Canal+", "Arte", "Crunchyroll", "MUBI", "TF1+", "M6+"];
+  var FREE = ["Arte", "TF1+", "M6+"]; // paid for by adverts or by the state, not by a subscription
 
   var ATTRIBUTION = {
     tmdb: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
@@ -405,7 +406,11 @@
     "Apple TV": /^apple tv plus$/,
     "Paramount+": new RegExp("^paramount plus" + TIER),
     "Canal+": /^(my ?)?canal plus$/,
-    "Arte": /^arte( tv)?$/
+    "Arte": /^arte( tv)?$/,
+    "Crunchyroll": /^crunchyroll$/,
+    "MUBI": /^mubi$/,
+    "TF1+": /^tf1( plus)?$/,
+    "M6+": /^(6play|m6 plus)$/
   };
 
   // "Apple TV" was the name of Apple's shop and is now also the name of the subscription. Discover mixes in
@@ -677,12 +682,12 @@
     var warnings = [], jobs = [];
 
     PLATFORMS.forEach(function (platform) {
-      if (!providers[platform]) { warnings.push(platform + " is not in TMDB's list for " + region + "."); return; }
+      if (!providers[platform]) { if (PLATFORMS.indexOf(platform) < 8) warnings.push(platform + " is not in TMDB's list for " + region + "."); return; }
       var common = {
         language: language, sort_by: "popularity.desc", include_adult: "false",
         watch_region: region, with_watch_providers: providers[platform].join("|"),
         // Arte is free to watch, so its titles are not "flatrate".
-        with_watch_monetization_types: platform === "Arte" ? "flatrate|free|ads" : "flatrate"
+        with_watch_monetization_types: FREE.indexOf(platform) >= 0 ? "flatrate|free|ads" : "flatrate"
       };
       var tv = Object.assign({ without_genres: NOT_FICTION.join(",") }, common), p;
       function job(type, group, extra, page) {
@@ -873,7 +878,7 @@
         if (n && (!only || n === only) && platforms.indexOf(n) < 0) platforms.push(n);
       });
     }
-    add("flatrate"); add("free", "Arte"); add("ads", "Arte");
+    add("flatrate"); FREE.forEach(function (p) { add("free", p); add("ads", p); });
     return {
       platforms: platforms.sort(byPlatform),
       offers: {
@@ -1126,6 +1131,7 @@
   // Network numbers on TMDB. Each one is checked by name before it is used, so a wrong number is dropped, not trusted.
   var NETWORKS = [["Netflix", 213, /^netflix/i], ["Prime Video", 1024, /prime|amazon/i], ["Disney+", 2739, /^disney/i], ["HBO Max", 49, /^hbo/i],
     ["HBO Max", 3186, /max/i], ["Apple TV", 2552, /^apple/i], ["Paramount+", 4330, /^paramount/i], ["Canal+", 285, /canal/i], ["Arte", 1628, /^arte/i]];
+  var MARKS = NETWORKS.concat([["Crunchyroll", 1112, /^crunchyroll/i], ["TF1+", 290, /^tf1/i], ["M6+", 712, /^m6/i]]); // for their logo only
   // The digital date of a film carries a note such as "Netflix". A film without one is for sale or rent, not on a subscription.
   var NOTES = [["Netflix", /netflix/i], ["Prime Video", /prime video|amazon/i], ["Disney+", /disney/i], ["HBO Max", /hbo|\bmax\b/i], ["Apple TV", /apple/i],
     ["Paramount+", /paramount/i], ["Canal+", /canal/i], ["Arte", /\barte\b/i]];
@@ -1136,7 +1142,7 @@
     var name = "logos", hit = loadEntry(name), out = {};
     if (hit && Date.now() - hit.at < SETUP_TTL) return hit.data;
     await setupImages();
-    await Promise.all(NETWORKS.filter(function (n) { return n[1] !== 49; }).map(function (n) { // 49 is HBO, the channel
+    await Promise.all(MARKS.filter(function (n) { return n[1] !== 49; }).map(function (n) { // 49 is HBO, the channel
       return tmdb("/network/" + n[1], {}).then(function (r) {
         if (n[2].test(r.name || "") && r.logo_path) out[n[0]] = image("logo", /\.svg$/i.test(r.logo_path) ? "original" : "w185", r.logo_path);
       }, function () { /* letters will do */ });
