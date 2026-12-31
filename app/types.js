@@ -1,0 +1,101 @@
+// Who are you as a viewer? Themes read from each title, twelve viewer types, and the poster of each one.
+// Plain browser JavaScript, one global, no remote files. The robot uses Taste.tags() too, so both always agree.
+(function (root) {
+  'use strict';
+  /* ---------- themes: smaller than a genre, read from TMDB's own keywords, or from the story when there are none ---------- */
+  // id, name, the big genre it belongs to, the words that give it away
+  const THEMES = [
+    ['space', 'Space', 'Sci-fi', /\b(outer space|space (travel|mission|opera|station|exploration|colony|war)|spacecraft|spaceship|astronaut|planet|galaxy|mars|moon landing|interstellar|starship)\b/],
+    ['time', 'Time travel', 'Sci-fi', /\b(time (travel|loop|machine|traveler|traveller|paradox)|alternate timeline|back in time|same day again)\b/],
+    ['dystopia', 'Broken futures', 'Sci-fi', /\b(dystopi\w*|totalitarian|authoritarian|cyberpunk|near future|oppressive (regime|state))\b/],
+    ['after', 'After the end', 'Sci-fi', /\b(post-?apocalyp\w*|apocalyp\w*|end of the world|wasteland|pandemic|deadly virus|last survivors?)\b/],
+    ['robots', 'Robots and AI', 'Sci-fi', /\b(robots?|androids?|artificial intelligence|a\.i\.|cyborg|mecha|clon(e|es|ing)|virtual reality|simulation)\b/],
+    ['aliens', 'Aliens', 'Sci-fi', /\b(aliens?|extraterrestrials?|ufo|first contact)\b/],
+    ['magic', 'Magic', 'Fantasy', /\b(magic(al)?|wizards?|witch(es|craft)?|sorcer\w*|spells?|curses?|enchanted)\b/],
+    ['swords', 'Swords and dragons', 'Fantasy', /\b(dragons?|sword and sorcery|sword (fight|fighting)|knights?|epic fantasy|high fantasy|kingdoms?|elves|elf|dwar(f|ves)|middle-earth)\b/],
+    ['worlds', 'Other worlds', 'Fantasy', /\b(isekai|parallel (world|universe)s?|multiverse|alternate (world|universe|reality)|fantasy world|another world|portal)\b/],
+    ['myths', 'Myths and gods', 'Fantasy', /\b(mytholog\w*|greek gods?|norse|gods?|goddess|folklore|legends?|prophecy)\b/],
+    ['heist', 'Heists', 'Crime', /\b(heists?|bank robbery|robbery|robbers?|thie(f|ves)|con (artist|man)|theft|jewel)\b/],
+    ['whodunit', 'Whodunits', 'Crime', /\b(whodunit|murder mystery|amateur (detective|sleuth)|agatha christie|locked room|suspects?)\b/],
+    ['cops', 'Detectives', 'Crime', /\b(detectives?|police (detective|officer|investigation|procedural)?|investigators?|cold case|fbi|homicide|crime scene|murder investigation)\b/],
+    ['killers', 'Serial killers', 'Crime', /\b(serial (killer|murder)s?|psychopath|murderer|killer on the loose)\b/],
+    ['mob', 'Gangsters', 'Crime', /\b(mafia|mob(ster)?|gangsters?|organi[sz]ed crime|yakuza|crime family|cartel|drug (dealer|trafficking|lord)|gang)\b/],
+    ['spies', 'Spies', 'Thriller', /\b(spy|spies|espionage|cia|mi6|secret (agent|service)|undercover|double agent|intelligence agency)\b/],
+    ['plots', 'Conspiracies', 'Thriller', /\b(conspirac\w*|cover-?up|paranoia|whistleblower|corruption|secrets? from the past|dark secrets?)\b/],
+    ['court', 'Courtrooms', 'Drama', /\b(court(room)?|lawyers?|trial|legal drama|attorney|jury)\b/],
+    ['ghosts', 'Ghosts', 'Horror', /\b(ghosts?|haunt(ed|ing)|haunted house|paranormal|spirits?|poltergeist|seance)\b/],
+    ['monsters', 'Monsters', 'Horror', /\b(monsters?|creatures?|kaiju|giant monster|werewol(f|ves)|dinosaurs?|beast|sharks?)\b/],
+    ['undead', 'Vampires and zombies', 'Horror', /\b(vampires?|zombies?|undead|living dead)\b/],
+    ['demons', 'Demons', 'Horror', /\b(demons?|devil|exorcis\w*|possess(ed|ion)|satan\w*|occult|cult)\b/],
+    ['slasher', 'Slashers', 'Horror', /\b(slasher|gore|masked killer|final girl|splatter|body horror)\b/],
+    ['heroes', 'Superheroes', 'Action', /\b(super-?hero(es|ine)?|super ?powers?|based on comic|marvel|dc (comics|universe)|vigilante|secret identity)\b/],
+    ['fists', 'Martial arts', 'Action', /\b(martial arts?|kung fu|karate|samurai|ninja|hand to hand combat|katana)\b/],
+    ['hitmen', 'Assassins', 'Action', /\b(assassins?|hitm[ae]n|contract killer|mercenar\w*|bounty hunter)\b/],
+    ['revenge', 'Revenge', 'Action', /\b(revenge|vengeance|avenge)\b/],
+    ['survival', 'Survival', 'Adventure', /\b(survival|surviv(e|es|ors?|ing)|stranded|shipwreck|deserted island|wilderness|disaster|plane crash)\b/],
+    ['quests', 'Quests', 'Adventure', /\b(quest|treasure( hunt)?|expedition|archaeolog\w*|explor(er|ers|ation)|jungle|pirates?|epic journey|voyage)\b/],
+    ['roads', 'Road trips', 'Adventure', /\b(road (trip|movie)|on the road|cross-?country|journey)\b/],
+    ['west', 'Cowboys', 'Western', /\b(western|cowboys?|wild west|sheriff|gunslinger|outlaws?|ranch)\b/],
+    ['war', 'Soldiers', 'War', /\b(world war|war|soldiers?|military|army|vietnam|battlefield|navy)\b/],
+    ['true', 'True stories', 'Drama', /\b(based on (a )?true story|biograph\w*|true crime|real events|based on real)\b/],
+    ['power', 'Power games', 'Drama', /\b(politic\w*|president|election|government|power struggle|succession|rival famil\w*)\b/],
+    ['crowns', 'Kings and queens', 'History', /\b(royal(ty| family)?|queen|king|monarch\w*|court intrigue|emperor|empress|aristocra\w*|throne)\b/],
+    ['youth', 'Growing up', 'Drama', /\b(coming[- ]of[- ]age|teen(age|ager|agers)?|high school|adolescen\w*|boarding school|college)\b/],
+    ['kin', 'Family ties', 'Drama', /\b(family (relationships?|drama|secrets?)|dysfunctional family|father|mother|siblings?|brothers?|sisters?|parenthood|daughter|son)\b/],
+    ['loss', 'Loss and grief', 'Drama', /\b(grief|mourning|loss of (a )?loved one|death of|terminal illness|dying)\b/],
+    ['doctors', 'Doctors', 'Drama', /\b(hospital|doctors?|surgeons?|medical|emergency room|nurse)\b/],
+    ['rich', 'The very rich', 'Drama', /\b(wealth\w*|billionaire|high society|rich (family|people)|luxury|upper class|class differences)\b/],
+    ['town', 'Small towns', 'Drama', /\b(small town|village|rural|remote (town|island)|countryside)\b/],
+    ['love', 'Love stories', 'Romance', /\b(love (story|affair|triangle|at first sight)|falling in love|romantic comedy|romcom|soulmates?|forbidden love|in love|first love|wedding)\b/],
+    ['dark', 'Dark humour', 'Comedy', /\b(dark comedy|black comedy|gallows humou?r|deadpan)\b/],
+    ['satire', 'Satire', 'Comedy', /\b(satir\w*|parody|spoof|mockumentary|absurd\w*)\b/],
+    ['office', 'Work life', 'Comedy', /\b(workplace( comedy)?|office|co-?workers?|boss|restaurant|chef|kitchen)\b/],
+    ['pals', 'Best friends', 'Comedy', /\b(friendship|best friends?|buddy( comedy)?|friends|misfits?)\b/],
+    ['critters', 'Talking animals', 'Animation', /\b(talking animals?|anthropomorphi\w*|animals?|toys?|dogs?|cats?)\b/],
+    ['anime', 'Anime', 'Animation', /\b(anime|manga|sh[oō]u?nen|seinen|sh[oō]jo)\b/],
+    ['xmas', 'Christmas', 'Family', /\b(christmas|santa claus|holiday season)\b/],
+    ['music', 'Music', 'Music', /\b(music(al|ian)?|singer|rock (band|star)|band|concert|pianist|rapper|jazz|dance[rs]?)\b/],
+    ['sport', 'Sport', 'Sport', /\b(sports?|football|basketball|boxing|baseball|racing|formula 1|tennis|coach|athlete|olympics)\b/],
+    ['games', 'From video games', 'Action', /\b(based on (a )?video game|video games?|gamer)\b/]
+  ].map(([id, name, group, re]) => ({ id, name, group, re: new RegExp(re.source, 'i') }));
+  const byId = Object.fromEntries(THEMES.map(t => [t.id, t]));
+  // Keywords are precise; the story is a fallback, and there some words are too loose to be trusted.
+  const LOOSE = new Set(['kin', 'critters', 'war', 'crowns', 'office', 'pals', 'myths', 'music', 'power', 'dark', 'games', 'roads', 'plots', 'love', 'after', 'survival', 'monsters', 'swords']);
+  function tags(keywords, story, genres) {
+    const k = (keywords || []).join(' | '), out = THEMES.filter(t => k && t.re.test(k)).map(t => t.id);
+    if (!k && story) THEMES.forEach(t => { if (t.re.test(story) && (!LOOSE.has(t.id) || (genres || []).some(g => g === t.group || (t.group === 'Animation' && g === 'Family')))) out.push(t.id); });
+    if ((genres || []).includes('Heist') && !out.includes('heist')) out.push('heist'); if ((genres || []).includes('Biopic') && !out.includes('true')) out.push('true'); if ((genres || []).includes('Satire') && !out.includes('satire')) out.push('satire');
+    if ((genres || []).includes('Western') && !out.includes('west')) out.push('west'); if ((genres || []).includes('War') && !out.includes('war')) out.push('war'); if ((genres || []).includes('Sport') && !out.includes('sport')) out.push('sport');
+    return out.slice(0, 8);
+  }
+  const tagsOf = t => t.tags || (t._tags ||= tags(null, `${t.title}. ${t.synopsis || ''}`, t.genres));
+
+  /* ---------- twelve viewer types ---------- */
+  // what counts: g = genre, m = mood, # = theme, and three habits: old (before 1995), acclaimed, kids
+  const TYPES = [
+    { id: 'explorer', name: 'The Explorer', line: 'Somewhere past the edge of the map', you: 'You watch films the way other people pack a bag. If someone leaves home and comes back changed, you are in.', w: { gAdventure: 1.3, '#quests': 1, '#survival': .6, '#roads': .8, mEpic: .4, '#west': .2 } },
+    { id: 'stargazer', name: 'The Stargazer', line: 'Best seat in the galaxy', you: 'The bigger the question, the better the evening. Space, time and machines that think: you want to see what happens next to all of us.', w: { 'gSci-fi': 1.3, '#space': 1, '#time': .8, '#robots': .8, '#aliens': .8, '#dystopia': .6, '#after': .5 } },
+    { id: 'dreamer', name: 'The Dreamer', line: 'Reality can wait', you: 'You have no trouble believing in dragons for two hours. Give you a world with its own rules and you will move in.', w: { gFantasy: 1.3, '#magic': 1, '#swords': .9, '#worlds': .8, '#myths': .7, mEpic: .2 } },
+    { id: 'owl', name: 'The Night Owl', line: 'Something moved. You stayed.', you: 'Lights off, volume up. You like being scared because you know you can take it, and you never look away first.', w: { gHorror: 1.4, '#ghosts': .8, '#monsters': .7, '#undead': .8, '#demons': .8, '#slasher': .8 } },
+    { id: 'sleuth', name: 'The Sleuth', line: 'You knew it was him', you: 'You have a suspect before the titles are over, and you say so out loud. A good clue is worth more to you than a good explosion.', w: { gMystery: 1, gCrime: .9, '#whodunit': 1, '#cops': .9, '#killers': .8, '#court': .5, gThriller: .2 } },
+    { id: 'mastermind', name: 'The Mastermind', line: 'Everything is going to plan', you: 'Plans, bluffs, double agents. You love watching clever people get away with it, right up to the moment they do not.', w: { gHeist: 1.2, '#heist': 1.1, '#spies': 1, '#plots': .9, '#mob': .8, gThriller: .7, '#hitmen': .4, '#rich': .3, gCrime: .2 } },
+    { id: 'stunt', name: 'The Stunt Double', line: 'No second takes', you: 'You came for the car going through the window. Heroes, fists and impossible jumps: you would rather feel a film than discuss it.', w: { gAction: 1.2, '#heroes': .9, '#fists': .9, '#hitmen': .7, '#revenge': .6, '#games': .5, gWar: .4, '#war': .3, gSport: .3 } },
+    { id: 'soul', name: 'The Old Soul', line: 'They really did make them like this', you: 'Black and white does not scare you. You go back for the films that everyone else is still copying.', w: { old: 1.5, gWestern: .8, '#west': .6, gHistory: .8, gPeriod: .9, '#crowns': .6, '#war': .4 } },
+    { id: 'romantic', name: 'The Hopeless Romantic', line: 'One seat is never enough', you: 'You will forgive a film almost anything if two people look at each other the right way. You also know where the tissues are.', w: { gRomance: 1.4, '#love': 1.1, 'mFeel something': .5, gMusic: .4, '#music': .4, '#youth': .3 } },
+    { id: 'clown', name: 'The Class Clown', line: 'Balance is overrated', you: 'Life is serious enough. You are the one quoting the film for the next three weeks, and doing all the voices.', w: { gComedy: 1.3, mLaugh: .5, gSatire: .8, '#satire': .8, '#dark': .7, '#office': .6, '#pals': .5 } },
+    { id: 'kid', name: 'The Big Kid', line: 'Do not touch the tower', you: 'You never grew out of cartoons, and you were right not to. The best ones make grown-ups cry and they know exactly what they are doing.', w: { gAnimation: 1.2, gFamily: 1.1, '#critters': .7, '#anime': .7, '#xmas': .5, kids: .6 } },
+    { id: 'thinker', name: 'The Deep Thinker', line: 'Most of it is under the surface', you: 'For you a film starts when it ends. You want real people, hard choices and something to argue about on the way home.', w: { gDrama: .9, 'mMake me think': .9, '#true': .7, '#power': .8, '#loss': .6, '#kin': .4, '#court': .4, gBiopic: .7, gPolitical: .7, acclaimed: .5 } }
+  ];
+  const typeById = Object.fromEntries(TYPES.map(t => [t.id, t]));
+  const traits = t => { const o = new Set(); (t.genres || []).forEach(g => o.add('g' + g)); (t.moods || []).forEach(m => o.add('m' + m)); tagsOf(t).forEach(x => o.add('#' + x)); if (t.year && t.year < 1995) o.add('old'); if (t.rt >= 93 || t.imdb >= 8.3) o.add('acclaimed'); if (t.kids) o.add('kids'); return o; };
+  /* A trait counts when you have more of it than the catalogue does: loving dramas says little, loving heists says a lot. */
+  function sort(mine, all) {
+    const n = mine.length, A = mine.map(traits), B = all.map(traits), N = Math.max(1, B.length), have = {}, base = {}; A.forEach(s => s.forEach(k => have[k] = (have[k] || 0) + 1)); B.forEach(s => s.forEach(k => base[k] = (base[k] || 0) + 1));
+    const lift = k => { const p = (have[k] || 0) / Math.max(1, n), q = ((base[k] || 0) + 1) / (N + 8); return Math.max(-.6, Math.min(4, (p - q) / Math.sqrt(q * (1 - q) / (n + 3) + .006))); };
+    const marks = TYPES.map(t => { let up = 0, all = 0; for (const k in t.w) { const v = lift(k); up += t.w[k] * v; all += t.w[k]; } return { id: t.id, s: n ? up / Math.sqrt(all) : 0 }; }).sort((a, b) => b.s - a.s);
+    const patterns = THEMES.map(t => ({ t, k: '#' + t.id, c: have['#' + t.id] || 0 })).filter(p => p.c > 1).map(p => ({ id: p.t.id, name: p.t.name, group: p.t.group, count: p.c, s: lift(p.k) * Math.sqrt(p.c), titles: mine.filter((_, i) => A[i].has(p.k)) })).sort((a, b) => b.s - a.s);
+    const g = {}; A.forEach(s => s.forEach(k => { if (k[0] === 'g') g[k.slice(1)] = (g[k.slice(1)] || 0) + 1; })); const wide = Object.entries(g).map(([name, count]) => ({ name, count, s: count * Math.log(1 + N / ((base['g' + name] || 0) + 1)), subs: patterns.filter(p => p.group === name).slice(0, 3) })).sort((a, b) => b.s - a.s);
+    return { n, marks, patterns, genres: wide };
+  }
+  root.Taste = { THEMES, TYPES, typeById, tags, tagsOf, sort };
+})(typeof window !== 'undefined' ? window : globalThis);

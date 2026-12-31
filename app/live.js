@@ -944,6 +944,7 @@
 
     p.genres = genresOf((d.genres || []).map(function (g) { return g.id; }), names(d.keywords && (d.keywords.keywords || d.keywords.results) || []));
     p.moods = moodsOf(p.genres, type, p.minutes);
+    if (window.Taste) p.tags = window.Taste.tags(names(d.keywords && (d.keywords.keywords || d.keywords.results) || []), d.overview, p.genres); // small themes, for the viewer types
     p.kids = forKids((d.genres || []).map(function (g) { return g.id; }));
     p.rel = (d.recommendations && d.recommendations.results || []).slice(0, 20).map(function (x) { return x.id; }); // people who liked this also liked
 
@@ -979,7 +980,7 @@
   function apply(t, p) {
     var id = t.tmdb.id, l = linksFor(t.type, id), links = t.links = t.links || {};
     ["runtime", "minutes", "season", "title_fr", "year"].forEach(function (k) { if (p[k] != null && (t.live || t[k] == null)) t[k] = p[k]; });
-    ["trailer", "providers", "certification", "director", "directors", "creators", "cast", "overview", "imdb_id", "seasons", "next_episode", "kids", "rel"].forEach(function (k) {
+    ["trailer", "providers", "certification", "director", "directors", "creators", "cast", "overview", "imdb_id", "seasons", "next_episode", "kids", "rel", "tags"].forEach(function (k) {
       if (p[k] !== undefined) t[k] = p[k];
     });
     if (p.trailerKey || !t.trailerKey) t.trailerKey = p.trailerKey;
