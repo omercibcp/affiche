@@ -441,7 +441,7 @@ x: {
 "Upside down: your feet stay on this planet.":"À l’envers : tes pieds restent sur cette planète.",
 "The Dreamer":"Le Rêveur",
 "Reality can wait":"La réalité attendra",
-"You have no trouble believing in dragons for two hours. Give you a world with its own rules and you will move in.":"Croire aux dragons pendant deux heures ne te pose aucun problème. Donne-toi un monde avec ses propres règles, et tu t’y installes.",
+"You have no trouble believing in dragons for two hours. Give you a world with its own rules and you will move in.":"Croire aux dragons pendant deux heures ne te pose aucun problème. Un monde avec ses propres règles, et tu t’y installes.",
 "You leave a little room for magic.":"Tu laisses un peu de place à la magie.",
 "Upside down: no wands, no dragons, no thank you.":"À l’envers : pas de baguettes, pas de dragons, non merci.",
 "The Night Owl":"L’Oiseau de nuit",
