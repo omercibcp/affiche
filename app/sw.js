@@ -6,7 +6,7 @@
 */
 "use strict";
 const VERSION = "affiche-shell-20", LISTS = "affiche-lists", PICTURES = "affiche-pictures", MOST = 700;
-const SHELL = ["./", "app.css", "brand.css", "covers.js", "brand.js", "live.js", "sync.js", "app.js", "types.js", "tarot.js", "qr.js",
+const SHELL = ["./", "app.css", "brand.css", "covers.js", "brand.js", "live.js", "sync.js", "lang.js", "app.js", "types.js", "tarot.js", "qr.js",
   "fonts/familjen.woff2", "fonts/familjen-ext.woff2", "fonts/archivo.woff2", "manifest.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png"];
 const DATA = ["data.js", "coming.js", "starters.js"];
 const OURS = /\.(css|js|webmanifest|png|jpg|webp|svg|ico|woff2)$/;
@@ -32,7 +32,7 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
   const name = url.pathname.split("/").pop();
   if (request.mode === "navigate") return event.respondWith(shell("./", request));
-  if (DATA.includes(name)) return event.respondWith(list(event, name));
+  if (DATA.includes(name) || /\.stories\.js$/.test(name)) return event.respondWith(list(event, DATA.includes(name) ? name : "lang/" + name));
   if (!url.search && OURS.test(url.pathname) && name !== "sw.js") event.respondWith(shell(request, request));
 });
 

@@ -919,6 +919,8 @@
       (d.original_language === "fr" ? (film ? d.original_title : d.original_name) : "");
     p.title_fr = fr && fr !== title ? fr : null;
     p.overview = d.overview || translated(lang(), "", "overview") || translated("en", "US", "overview") || "";
+    p.local = {}; // the title and the story in the other languages of the page
+    [["fr", "FR"], ["es", "ES"], ["de", "DE"]].forEach(function (l) { var n = translated(l[0], l[1], film ? "title" : "name") || (d.original_language === l[0] ? (film ? d.original_title : d.original_name) : ""), o = translated(l[0], l[1], "overview"); if ((n && n !== title) || o) p.local[l[0]] = [n && n !== title ? n : 0, o || 0]; });
     p.score = Math.round((d.vote_average || 0) * 10) / 10;
     p.votes = d.vote_count || 0;
 
@@ -979,6 +981,7 @@
   // Fills a title in place. On snapshot titles, what is already there (own synopsis, scores, arrival date) is kept.
   function apply(t, p) {
     var id = t.tmdb.id, l = linksFor(t.type, id), links = t.links = t.links || {};
+    if (p.local) t.local = p.local;
     ["runtime", "minutes", "season", "title_fr", "year"].forEach(function (k) { if (p[k] != null && (t.live || t[k] == null)) t[k] = p[k]; });
     ["trailer", "providers", "certification", "director", "directors", "creators", "cast", "overview", "imdb_id", "seasons", "next_episode", "kids", "rel", "tags"].forEach(function (k) {
       if (p[k] !== undefined) t[k] = p[k];
