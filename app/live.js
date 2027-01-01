@@ -920,7 +920,7 @@
     p.title_fr = fr && fr !== title ? fr : null;
     p.overview = d.overview || translated(lang(), "", "overview") || translated("en", "US", "overview") || "";
     p.local = {}; // the title and the story in the other languages of the page
-    [["fr", "FR"], ["es", "ES"], ["de", "DE"]].forEach(function (l) { var n = translated(l[0], l[1], film ? "title" : "name") || (d.original_language === l[0] ? (film ? d.original_title : d.original_name) : ""), o = translated(l[0], l[1], "overview"); if ((n && n !== title) || o) p.local[l[0]] = [n && n !== title ? n : 0, o || 0]; });
+    [["fr", "FR"], ["es", "ES"], ["de", "DE"]].forEach(function (l) { var n = translated(l[0], l[1], film ? "title" : "name") || (d.original_language === l[0] ? (film ? d.original_title : d.original_name) : ""), o = translated(l[0], l[1], "overview"); if ((n && n !== title) || o) p.local[l[0]] = [n && n !== title ? n : 0, shorten(o, 48) || 0]; });
     p.score = Math.round((d.vote_average || 0) * 10) / 10;
     p.votes = d.vote_count || 0;
 
