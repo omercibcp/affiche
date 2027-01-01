@@ -14,8 +14,8 @@ const OURS = /\.(css|js|webmanifest|png|jpg|webp|svg|ico|woff2)$/;
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const shell = await caches.open(VERSION), lists = await caches.open(LISTS);
-    await Promise.all(SHELL.map(f => shell.add(new Request(f, { cache: "reload" })))); // all of it or nothing: half a new version is worse than the old one
-    await Promise.all(DATA.map(async f => { if (!await lists.match(f)) await lists.add(new Request(f, { cache: "reload" })).catch(() => {}); }));
+    await Promise.all(SHELL.map(f => shell.add(new Request(f, { cache: "no-cache" })))); // all of it or nothing: half a new version is worse than the old one
+    await Promise.all(DATA.map(async f => { if (!await lists.match(f)) await lists.add(new Request(f, { cache: "no-cache" })).catch(() => {}); }));
     await self.skipWaiting();
   })());
 });

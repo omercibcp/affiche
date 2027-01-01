@@ -524,3 +524,101 @@ dialog{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
 /* ---- the card page on a wide screen: your card, who you are, and the two cards that say more about it ---- */
 .spread{transition:opacity .45s .1s}.covered~.spread{opacity:0}
 @media(min-width:1200px){.typed.known #taste{display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,25vw,520px);column-gap:clamp(24px,4vw,80px)}.typed.known #taste>*{grid-column:1/-1;min-width:0}.typed.known #taste>.who{grid-column:1;grid-row:1}.typed.known #taste>.spread{grid-column:2;grid-row:1;grid-template-columns:1fr;align-content:center;gap:34px;padding:0}.spread>div{grid-template-columns:clamp(96px,8vw,150px) 1fr;gap:22px}.spread h3{font-size:clamp(20px,1.6vw,28px)}}
+
+/* ---- four marks in the details: two by two on a phone (goes with fix 10) ---- */
+@media(max-width:480px){.trio .btn{flex:1 1 44%;white-space:nowrap}}
+
+/* ---- desktop review, 1 January ---- */
+/* 1. Coming: one flow of covers, a line shows which ones share a day */
+.when-day{display:none}
+@media(min-width:901px){
+  .soonest{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:0 30px}.soonest h2{grid-column:1/-1}.soonest .opts{margin:0}
+  .days{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(205px,17.2vw,340px),1fr));gap:34px 14px;padding:22px var(--gut) 14px;clip-path:inset(0 var(--gut))}
+  .days .day,.days .soons{display:contents}.days .day h3{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .days .soon{padding-top:78px}.days .soon::before{content:"";position:absolute;left:0;top:0;width:100%;height:2px;background:rgba(255,255,255,.26)}.days .on-goes::before{width:calc(100% + 14px)}
+  .when-day{position:absolute;left:0;top:13px;height:54px;display:flex;align-items:center;gap:11px;font-size:15px;line-height:1.25;font-weight:600;color:#d8d8d8}.when-day b{font-size:56px;line-height:54px;letter-spacing:-.05em;color:#fff;font-variant-numeric:tabular-nums}
+  .when-day.also{font-size:14px;height:auto;font-weight:400;color:#a9a9a9}
+  .days .soon .hit{top:78px;height:auto}.days .soon .chips{top:85px}.days .soon>.enj{top:85px}
+}
+@media(min-width:1700px){.days .soon{padding-top:92px}.when-day{font-size:19px;top:16px;height:62px}.when-day b{font-size:68px;line-height:62px}.when-day.also{font-size:17px;height:auto}.days .soon .hit{top:92px}.days .soon .chips,.days .soon>.enj{top:99px}}
+
+/* 2. Open cover: the scores take one line when they fit, and a wider card gets more words, not bigger ones */
+@media(min-width:901px){.shuffle .ctx .syn{font-size:clamp(14px,calc(var(--cw)/21),16.5px)}.shuffle .ctx h2{font-size:clamp(18px,calc(var(--cw)/14),30px)}.shuffle .ctx .score span,.orbit .ctx .score span{flex-direction:row;align-items:baseline;gap:5px}}
+
+@media(min-width:1700px){.shuffle .ctx .syn{font-size:clamp(18px,calc(var(--cw)/22),20px)}.shuffle .ctx h2{font-size:clamp(26px,calc(var(--cw)/12),38px)}}
+
+/* 3. The picture runs under the menu and to the lower edge */
+@media(min-width:1001px){
+  #page:has(.hero,.pick){margin-top:-64px}#page:has(.pick){margin-bottom:-50px}
+  #page:has(.pick)~footer{position:relative;z-index:5}
+  header{transition:background .2s}
+  header.over:has(~#page:not([hidden]) .hero){background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+  .lite header.over:has(~#page:not([hidden]) .hero){background:#000}
+  #page:has(.hero){scroll-padding-top:78px}
+  .hero{height:calc(clamp(330px,46vh,540px) + 64px)}.hero .in{padding-block:80px 30px}
+  body:not(.lite) .hero:has(>.veil){-webkit-mask-image:none;mask-image:none}
+  .hero .cov.photo{-webkit-mask-image:linear-gradient(90deg,transparent,#000 46%),linear-gradient(#000 70%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent,#000 46%),linear-gradient(#000 70%,transparent);mask-composite:intersect}
+  .hero>.veil:not(.plain){-webkit-mask-image:linear-gradient(#000 56%,transparent 84%);mask-image:linear-gradient(#000 56%,transparent 84%)}
+  .hero .cov.photo::after,.pick .cov.photo::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.62),transparent 130px);pointer-events:none}
+  .pick .cov.photo::after{background:linear-gradient(rgba(0,0,0,.62),transparent 130px),linear-gradient(0deg,rgba(0,0,0,.66),transparent 120px)}
+}
+
+/* 4. Details */
+@media(min-width:901px){
+  #sheet .txt{padding-right:max(5vw,112px)}
+  #sheet dl{grid-template-columns:auto minmax(0,1.2fr) auto minmax(0,1fr);gap:5px 18px}
+  #sheet dt:nth-of-type(even):not(:last-of-type){padding-left:8px}
+  #sheet dt:last-of-type{grid-column:1}#sheet dd:last-of-type{grid-column:2/-1}
+  .feet{display:flex;flex-wrap:wrap;align-items:center;gap:0 28px}
+}
+
+/* 5. Filters */
+.shows{position:sticky;bottom:0;display:flex;gap:10px;margin:18px -24px -40px;padding:14px 24px 18px;background:#141414;box-shadow:0 -1px rgba(255,255,255,.14)}
+.shows .btn{justify-content:center}.shows .btn:first-child{flex:1}.shows .btn:disabled{background:#333;color:#aaa;cursor:default}
+#filt .panel{display:flex;flex-direction:column}#filt .shows{margin-top:auto}#filt .sw{padding:7px 0;align-items:flex-start;flex:none}#filt .sw i{margin-top:1px}#filt .sw+.sw{margin-bottom:20px}#filt{scroll-padding-bottom:100px}#filt .close{background:#2b2b2b;color:#fff}
+@media(min-width:901px){#filt .panel{width:500px}#filt .q{margin-bottom:20px}}
+@media(min-width:1700px){#filt .panel{width:600px}#filt .sw small{font-size:16px}}
+
+/* 6. Decide starts at the same edge as every other page, and shows its covers */
+@media(min-width:901px){
+  .dec,.duo5{max-width:none;margin:0}.dec{grid-template-columns:minmax(0,1fr) minmax(300px,34%)}
+  .fan.front{aspect-ratio:1.12}
+  .fan.front div.c{left:22.5%;top:9%;width:44%;transform-origin:50% 120%;translate:calc(var(--k)*24%) calc(var(--k)*var(--k)*1%);box-shadow:0 0 0 3px #000,0 20px 50px rgba(0,0,0,.45)}
+}
+@media(min-width:1400px) and (min-height:800px){
+  .dec{grid-template-columns:minmax(0,1fr) minmax(300px,42%)}.fan.front{aspect-ratio:1.3}
+  .fan.front div.c{left:29.5%;top:11%;width:37%;translate:calc(var(--k)*30%) calc(var(--k)*var(--k)*1%)}
+}
+@media(min-width:1700px){.five{max-width:1660px}}
+
+/* 7. The answer is hung from the bottom, so its buttons never move */
+@media(min-width:1001px) and (min-height:601px){
+  .pick .in{justify-content:flex-end;padding-block:84px max(76px,11vh)}
+  .pick .acts{width:max-content;max-width:calc(100vw - 2*var(--gut))}
+  .pick .acts>.btn:first-child{min-width:12.9em;justify-content:center}
+}
+
+/* 8. Search */
+.res .cap{display:none}
+@media(hover:hover) and (min-width:901px){
+  .res .cap{display:flex;flex-direction:column;position:absolute;inset:auto 0 0;z-index:2;padding:46px 12px 11px;background:linear-gradient(transparent,rgba(0,0,0,.9) 58%);font-size:14px;line-height:1.3;color:#d8d8d8;opacity:0;transition:opacity .16s;pointer-events:none}
+  .res .cap b{font-size:17px;line-height:1.15;color:#fff}.res>div:hover .cap,.res>div:focus-within .cap{opacity:1}
+}
+
+/* 9. Lists */
+.teach .enj{opacity:1}
+
+/* 10. Profile: the names no longer show through behind Save */
+@media(min-width:701px){.pics+.acts{padding:44px 0 18px;margin-top:-20px;background:linear-gradient(transparent,#060505 48%)}}
+
+/* 11. About */
+.kh{margin:30px 0 10px;font-size:20px;letter-spacing:-.02em}.keys{margin:0;display:grid;grid-template-columns:auto 1fr;gap:7px 20px}.keys dt{font-weight:600}.keys dd{margin:0;color:#d0d0d0}
+
+
+/* ---- faster ---- */
+/* The same corners, written out: "inherit" here made the browser work out every part of every cover again at each step of a drag. */
+.hit{border-radius:3px}.pan>.hit{border-radius:8px}.like .hit,.res .hit{border-radius:4px}
+
+/* ---- the first minute ---- */
+#ask b{line-height:1.2}#ask b small{display:block;font-size:.88em;font-weight:400;color:#d8d8d8;margin-top:3px}
+#pickMe{background:var(--on);color:#000;box-shadow:none}#pickMe b{color:#000}#pickMe:hover{box-shadow:none;background:#fff}
