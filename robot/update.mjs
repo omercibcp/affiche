@@ -155,7 +155,7 @@ const slim = t => { const o = {}; for (const k of ['id', 'title', 'title_fr', 't
   if (t.live) o.live = true; if (t.kids) o.kids = true; if (t.next_episode >= today.toISOString().slice(0, 10)) o.next = t.next_episode; if (t.cast?.length) o.cast = t.cast.slice(0, 4).map(c => ({ name: c.name || c })); if (t.img) o.img = { poster: t.img.poster, backdrop: t.img.backdrop, ...(t.img.clean ? { clean: t.img.clean } : {}), ...(t.img.logo ? { logo: t.img.logo, logoR: Math.round((t.img.logoR || 2.6) * 100) / 100, ...(t.img.logoDark ? { logoDark: true } : {}) } : {}) }; if (t.providers?.link) o.providers = { link: t.providers.link };
   if (t.trailerKey) o.links = { ...o.links, trailer: 'https://www.youtube.com/watch?v=' + t.trailerKey }; return o; };
 const S = await list('starters.js', 'STARTERS');
-await pool(S, 6, async s => { const r = (await Live.search(s.title)).find(x => x.type === s.type && Math.abs((x.year || 0) - s.year) < 2); if (r?.img) { await Live.details(r).catch(() => {}); s.img = slim(r).img; s.tmdb = r.tmdb; if (r.rel?.length) s.rel = r.rel; if (r.tags?.length) s.tags = r.tags; } });
+const locals = new Map(); await pool(S, 6, async s => { const r = (await Live.search(s.title)).find(x => x.type === s.type && Math.abs((x.year || 0) - s.year) < 2); if (r?.img) { await Live.details(r).catch(() => {}); s.img = slim(r).img; s.tmdb = r.tmdb; if (r.rel?.length) s.rel = r.rel; if (r.tags?.length) s.tags = r.tags; locals.set(s, r.local); } });
 
 { const been = new Set([...[...T, ...C, ...S].map(t => t.tmdb?.id), ...Object.keys(joined).map(k => +/-(\d+)@/.exec(k)?.[1])]); for (const t of [...T, ...C, ...S]) if (t.rel?.length) { t.rel = t.rel.filter(n => been.has(n)); if (!t.rel.length) t.rel = [0]; } } // [0]: TMDB had an answer, but none of it was ever here
 // What follows from the TMDB number, and the start of every picture's address, is written once, at the end of the file. The page still sees the full list.
@@ -169,6 +169,12 @@ const meta = { auto: true, logos, at: today.toISOString(), checked: nice, source
 await fs.writeFile(path.join(dist, 'data.js'), `const META = ${JSON.stringify(meta)};\n` + lines('DATA', T.map(slim), true));
 await fs.writeFile(path.join(dist, 'coming.js'), lines('COMING', C.map(slim), true));
 await fs.writeFile(path.join(dist, 'starters.js'), lines('STARTERS', S));
+// Titles and stories in the other languages, one file each, only fetched by someone who chose that language.
+for (const l of ['fr', 'es', 'de']) {
+  const o = {}; for (const t of [...T, ...C, ...S]) { const x = (t.local || locals.get(t))?.[l]; if (x && t.tmdb?.id) o[(t.type === 'film' ? 'f' : 's') + t.tmdb.id] = x; }
+  await fs.writeFile(path.join(dist, 'lang', `${l}.stories.js`), `window.STORIES = ${JSON.stringify(o).replace(/</g, '\\u003c')};\n`); say(`${Object.keys(o).length} titles and stories in ${l}.`);
+}
+{ const p = path.join(dist, 'index.html'), x = await fs.readFile(p, 'utf8'); await fs.writeFile(p, x.replace('data-with=""', 'data-with=".stories"')); }
 await remember('ids.json', JSON.parse(kept.get(IDS) || '{}'));
 for (const [f, a] of [['index.html', '<script src="live.js"></script>\n'], ['sw.js', '"live.js", ']]) { const p = path.join(dist, f), x = await fs.readFile(p, 'utf8'); await fs.writeFile(p, x.replace(a, '')); } await fs.rm(path.join(dist, 'live.js'), { force: true });
 // The version of the app's own files, so that every device fetches a new version whole and only when something changed.
