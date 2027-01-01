@@ -367,9 +367,10 @@ function shuffle() {
   for (const s of secs) { s.top = y; if (!s.cell || s === of || s.open || s.W !== W || s.H !== S) mosaic(s, s === of ? by.get(focus) : null, W, S); y += s.height; }
   field.style.height = y + 'px'; hangNear();
 }
+let early = FINE; // at the start the covers on the screen come first
 function hangNear(still) {
   const y = wall.scrollTop, H = wall.clientHeight, g = 6, of = holder(), want = {};
-  for (const s of secs) if (s === of || (s.top < y + H * (CALM ? 1.6 : 2) && s.top + s.height > y - H * (CALM ? .6 : 1))) for (const t of s.items) { const q = s.cell[t.id]; if (!q) continue; const on = t.id === focus; want[t.id] = [q.x * s.cw + g / 2, s.top + q.y * s.ch + g / 2, q.w * s.cw - g, q.h * s.ch - g, { on, still, art: s.c >= 12 && Z() === 1 && s.cw < 120 ? clamp(.32, q.h * s.ch * .667 / (q.w * s.cw), .42) : s.c >= 6 ? .42 : .4, z: on ? 5 : s === of && s.kin.has(t.id) ? 3 : 1, far: settled && !on && !(s === of && s.kin.has(t.id)) }]; }
+  for (const s of secs) if (s === of || (s.top < y + H * (CALM ? 1.6 : 2) && s.top + s.height > y - H * (CALM ? .6 : 1))) for (const t of s.items) { const q = s.cell[t.id]; if (!q || (early && s !== of && s.top + q.y * s.ch > y + H)) continue; const on = t.id === focus; want[t.id] = [q.x * s.cw + g / 2, s.top + q.y * s.ch + g / 2, q.w * s.cw - g, q.h * s.ch - g, { on, still, art: s.c >= 12 && Z() === 1 && s.cw < 120 ? clamp(.32, q.h * s.ch * .667 / (q.w * s.cw), .42) : s.c >= 6 ? .42 : .4, z: on ? 5 : s === of && s.kin.has(t.id) ? 3 : 1, far: settled && !on && !(s === of && s.kin.has(t.id)) }]; }
   hang(want);
 }
 /* The open card must be whole on the screen. */
@@ -429,7 +430,7 @@ function slats() {
 }
 function setFocus(id, byKey) {
   if (!id || (id === focus && !byKey)) return;
-  focus = id; settled = false; $('#hint').textContent = MODES[mode][1]; layout();
+  early = false; focus = id; settled = false; $('#hint').textContent = MODES[mode][1]; layout();
   if (byKey) $('.hit', els[id]).focus({ preventScroll: true }); if (mode === 'shuffle' || wall.classList.contains('tall')) reveal();
   clearTimeout(dwell); if (mode === 'shuffle') dwell = setTimeout(() => { if (view !== 'wall' || mode !== 'shuffle' || !els[focus]) return; settled = true; layout(); $('#hint').textContent = `Brighter posters are closest to ${by.get(focus).title}.`; }, 1500);
 }
@@ -1057,6 +1058,7 @@ const oldLook = store.get('affiche.brand'), oldColour = store.get('affiche.colou
 if (INFO.auto) DATA.map(fill).forEach(t => { if ((known(t) || t.key in later) && !kept[t.key]) copyOf(t); }); // what you marked must outlive the lists
 catalogue(DATA, false); drawFilters(); setMode(mode); drawMe(); { const linked = /^#(take=|setup$)/.test(location.hash), locked = !!store.get('affiche.lock'); setView(fromHash(), true); source(); let here = 1; try { here = sessionStorage.getItem('affiche.here'); } catch {} if (!here && (locked || (WHO.list.length > 1 && !linked))) { if (locked) document.body.classList.add('shut'); openWho('pick'); } if (LITE && !who.open) ($('#ask').hidden ? $('nav [aria-current]') : $('#ask [data-have]')).focus({ preventScroll: true }); }
 if (ONLINE) { saveSoon(50); document.addEventListener('visibilitychange', () => document.hidden ? window.Sync.on && saveNow().catch(() => {}) : saveSoon(50)); addEventListener('online', () => saveSoon(50)); setInterval(() => { if (!document.hidden) saveSoon(0); }, 60000); }
+{ const rest = () => { if (!early) return; early = false; if (view === 'wall' && mode === 'shuffle' && list.length) hangNear(true); }; Promise.all($$('.tile img', field).map(i => i.naturalWidth || new Promise(ok => { i.addEventListener('load', ok); i.addEventListener('error', ok); }))).then(rest); setTimeout(rest, 6000); ['wheel', 'pointerdown', 'keydown', 'touchstart'].forEach(n => addEventListener(n, rest, { once: true, passive: true })); }
 let lastW = 0; new ResizeObserver(() => { const w = wall.clientWidth; if (view !== 'wall' || !w) return; if ((lastW < 700) !== (w < 700) && lastW) buildWall(true); else layout(); lastW = w; }).observe(wall);
 if (INFO.auto) { // left open: fetch today's titles, but never trade a working page for an error page
   let touched = Date.now(); ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(n => addEventListener(n, () => { touched = Date.now(); }, { passive: true }));
