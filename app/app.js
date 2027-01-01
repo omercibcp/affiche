@@ -324,6 +324,7 @@ function put(id, x, y, w, h, o = {}) {
   if (o.on) { const t = by.get(id); if (!$('.veil', e)) { art.insertAdjacentHTML('beforebegin', veil(t)); dye(e, t); } glow(t); }
   art.style.width = o.on && !o.ah ? o.art * 100 + '%' : '100%'; if (o.ah) s.setProperty('--ah', o.ah + 'px');
   if (o.on) { // show as much synopsis as fits, never a cut score
+    window.LANG?.now?.($('.ctx', e));
     const cw = o.ah ? Math.max(420, w * .55) : w * (1 - o.art), box = getComputedStyle($('.ctx', e)), room = h - (o.ah || 0) - parseFloat(box.paddingTop) - parseFloat(box.paddingBottom); s.setProperty('--cw', cw + 'px'); s.setProperty('--tw', w + 'px'); // measured at its final width, not while it is still opening
     let n = 9; s.setProperty('--lines', n); const tap = matchMedia('(hover:none)').matches;
     const cue = $('.cue', e), kids = [...$('.ctx', e).children], gap = parseFloat(box.rowGap) || 7, tall = () => kids.reduce((a, c) => a + (c.offsetHeight ? c.offsetHeight + gap : 0), -gap);

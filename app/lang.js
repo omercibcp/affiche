@@ -35,5 +35,6 @@
   const text = n => { const v = n.data; if (done.get(n) === v || SKIP.test(n.parentNode?.nodeName) || n.parentNode?.closest?.('.cov,.syn')) return; const r = tr(v); done.set(n, r); if (r !== v) n.data = r; };
   const attrs = e => { for (const a of ATTR) { const v = e.getAttribute(a); if (v) { const r = tr(v, true); if (r !== v) { seen.set(r, r); e.setAttribute(a, r); } } } };
   function walk(n) { if (n.nodeType === 3) return text(n); if (n.nodeType !== 1 || SKIP.test(n.nodeName)) return; attrs(n); const t = D.createTreeWalker(n, 5); while (t.nextNode()) { const x = t.currentNode; if (x.nodeType === 3) text(x); else if (x.hasAttributes()) attrs(x); } }
+  root.LANG.now = walk; // translate this part at once, before it is measured
   new MutationObserver(list => { for (const m of list) { if (m.type === 'childList') m.addedNodes.forEach(walk); else if (m.type === 'characterData') text(m.target); else attrs(m.target); } }).observe(D.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTR });
 })(window);
