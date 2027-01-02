@@ -239,7 +239,7 @@ let F = { type: 'all', mood: 'any', plats: [], good: true, fresh: true, ...store
 const pool = ask => T.filter(t => (ask || ((F.type === 'all' || t.type === F.type) && inMood(t, F.mood))) && t.platforms.some(p => F.plats.length ? F.plats.includes(p) : !EXTRA.has(p)) && (!F.good || !weak(t)) && !(t.key in nope));
 /* Suggestions are not tied to a platform, unless you chose some and want to stay on them. */
 const anywhere = () => store.get('affiche.any') ?? (!F.plats.length || !!store.get('affiche.plezy'));
-const shelf = ask => { const any = anywhere(), ok = t => (ask || ((F.type === 'all' || t.type === F.type) && inMood(t, F.mood))) && !weak(t) && !(t.key in nope); return [...(any && F.plats.length ? T.filter(ok) : pool(ask)), ...L.filter(t => ok(t) && (any || t.platforms.some(p => F.plats.includes(p))))]; };
+const shelf = ask => { const any = anywhere(), ok = t => (ask || ((F.type === 'all' || t.type === F.type) && inMood(t, F.mood))) && !(t.type === 'film' && t.minutes && t.minutes < 45) && !weak(t) && !(t.key in nope); return [...(any && F.plats.length ? T.filter(ok) : pool(ask)), ...L.filter(t => ok(t) && (any || t.platforms.some(p => F.plats.includes(p))))]; };
 function drawFilters() {
   const n = pool().length, here = PLATS.filter(p => F.plats.includes(p) || T.some(t => t.platforms.includes(p)));
   $('#filt').innerHTML = `<div class="panel" style="min-height:100%"><button class="close" data-x>Done</button><h2>Filters</h2>
@@ -657,9 +657,9 @@ page.addEventListener('click', e => {
   if ('unhide' in d) { for (const k in nope) waiting[k] = 0; nope = {}; keep(); flush(); taste.cache = null; return hold(drawEnjoyed); }
   if (b.classList.contains('arr')) { const r = $('.rail', b.parentNode); return r.scrollBy({ left: r.clientWidth * .8 * (b.classList.contains('n') ? 1 : -1), behavior: glide() }); }
   if (b.classList.contains('hit')) { const p = b.closest('[data-id]'), t = by.get(p.dataset.id); if (t.starter) return enjoy(t.id, b); return e.detail === 0 || wasOpen === p || !p.classList.contains('pan') ? openSheet(t.id) : openIn(p); }
-  if (d.pass) return passOn(d.pass); if ('deal' in d) { const o = passed(); fiveNow.list.forEach(x => { o[x.t.key] = today36; }); store.set('affiche.passed', o); fan(true); page.scrollTop = 0; return; } if ('bring' in d) { bringing = null; return openWho('lists'); }
+  if (d.pass) return passOn(d.pass); if ('deal' in d) { const o = passed(), last = fiveNow.list; last.forEach(x => { o[x.t.key] = today36; }); store.set('affiche.passed', o); fan(true); if (fiveNow.list.length < 5 && Object.keys(o).length > last.length) { store.set('affiche.passed', Object.fromEntries(last.map(x => [x.t.key, today36]))); fan(true); } page.scrollTop = 0; return; } /* after the last one, they come round again */ if ('bring' in d) { bringing = null; return openWho('lists'); }
   if (d.any) { store.set('affiche.any', d.any === '1'); saveSoon(); tonight.clear(); $$('[data-any]').forEach(x => x.setAttribute('aria-pressed', x === b)); return fan(); }
-  if (d.q) { tonight.clear(); D[d.q] = d.a; store.set('affiche.decide', D); $$(`[data-q="${d.q}"]`).forEach(x => x.setAttribute('aria-pressed', x === b)); return fan(); }
+  if (d.q) { tonight.clear(); D[d.q] = d.a; D.day = today36; store.set('affiche.decide', D); $$(`[data-q="${d.q}"]`).forEach(x => x.setAttribute('aria-pressed', x === b)); return fan(); }
   if (d.day) { const s = $('#d' + d.day), x = s && !s.getClientRects().length ? $('.soon', s) : s; if (x) { const st = $('.strip', page), to = n => { page.scrollTop += x.getBoundingClientRect().top - st.getBoundingClientRect().bottom; if (n) requestAnimationFrame(() => to(n - 1)); }; if (page.scrollTop < st.offsetTop) page.scrollTop = st.offsetTop; to(3); $('.hit', x)?.focus({ preventScroll: true }); } return; }
   if (d.fresh) { F.fresh = d.fresh === '1'; store.set('affiche.filters', F); saveSoon(); drawFilters(); refresh(); $(`[data-fresh="${d.fresh}"]`, page)?.focus({ preventScroll: true }); return; }
   if (d.later) return saveLater(d.later); if ('pick' in d) return decide();
@@ -668,7 +668,8 @@ page.addEventListener('click', e => {
 });
 
 /* ---------- decide: one good answer instead of a hundred covers ---------- */
-let D = { mood: 'any', time: 'any', type: 'any', ...store.get('affiche.decide', {}) }, shown = store.get('affiche.shown', []), current = null, cap = 0, off = [];
+const ANY = { mood: 'any', time: 'any', type: 'any' }, said0 = store.get('affiche.decide', {}); // answers are for one evening: tomorrow starts open again
+let D = { ...ANY, ...(said0.day === today36 ? said0 : {}) }, shown = store.get('affiche.shown', []), current = null, cap = 0, off = [];
 const MOODS = [['any', 'Surprise me'], ['Easy watch', 'Easy watch'], ['Laugh', 'A laugh'], ['Edge of your seat', 'Edge of my seat'], ['Feel something', 'Feel something'], ['Make me think', 'Make me think'], ['Epic', 'Something big'], ['Family', 'With the kids']];
 MOODS.push(['Missed', 'Something I missed']);
 const TIMES = [['any', 'Any length'], ['60', 'Under an hour'], ['90', 'About 90 minutes'], ['110', 'Under two hours'], ['long', 'All evening']];
@@ -679,8 +680,8 @@ const passed = () => { const o = store.get('affiche.passed', {}), now = today36;
 const ROLE = {
   best: ['Your best match'], more: ['Also for you'],
   list: ['From your Watch later', t => t.key in later],
-  fresh: ['New', t => (t.year || 0) >= TODAY.getFullYear() - 1 && (isNew(t) || recent(t))],
-  gem: ['Hidden gem', t => window.Picks.merit(t) > .5 && (t.tmdb?.votes || 0) < (t.type === 'series' ? 900 : 3000) && best(t) > 10 && (t.year || 0) < TODAY.getFullYear() - 1],
+  fresh: ['New', t => (t.year || 0) >= TODAY.getFullYear() - 1 && (isNew(t) || recent(t)) && (t.rt != null || (t.tmdb?.votes || 0) > 40)],
+  gem: ['Hidden gem', t => window.Picks.merit(t) > .5 && (t.tmdb?.votes || 0) < (t.type === 'series' ? 900 : 3000) && best(t) > 10 && (t.year || 0) < TODAY.getFullYear() - 1 && (t.year >= 1965 || taste().old)],
   short: ['Under 1h45', t => t.type === 'film' && t.minutes && t.minutes <= 105],
   old: ['A classic', t => t.year && t.year < 2000 && window.Picks.merit(t) > .6],
   leap: ['Something different', (t, p) => window.Picks.merit(t) > .62 && p.main.size && !t.genres.some(g => p.main.has(g))]
@@ -701,7 +702,8 @@ function five(redo) {
 }
 const handCard = ({ t, role }, said) => { const why = taste().n ? because(t, said) : ''; return `<article class="pk" data-id="${t.id}" style="${tint(t)}"><div class="art">${cover(t, 'portrait', 'hand')}<button class="hit" data-open="${t.id}" aria-label="${esc(ROLE[role][0])}: ${esc(t.title)}, ${esc(facts(t))}"></button>${marks(t)}</div><p class="role">${ROLE[role][0]}</p><h3>${whole(t.title)}</h3><p class="why">${esc(why || t.genres.slice(0, 2).join(', '))}</p><p class="meta">${esc([t.year, t.type === 'series' ? t.season > 1 ? `${t.season} seasons` : 'Series' : tight(t.runtime), chip(t)].filter(Boolean).join(', '))}</p><button class="pass" data-pass="${t.id}">Not tonight</button></article>`; };
 function fan(redo) { // the five, redrawn every time an answer changes
-  const f = $('#fan'); if (!f) return; const [have, n] = five(redo), said = {}; glow(have[0]?.t); f.innerHTML = have.map(x => handCard(x, said)).join('') || '<p class="soft">Nothing fits all of that. Change an answer.</p>'; $('#fit').textContent = !n ? 'No titles left. Check your filters.' : n === 1 ? '1 title fits' : `${n} titles fit`;
+  const f = $('#fan'); if (!f) return; if (!stock.done) { f.innerHTML = '<article class="pk wait" aria-hidden="true"><div class="art"></div></article>'.repeat(5); return; } // the library is a blink away, and some of today's five live in it
+  const [have, n] = five(redo), said = {}; glow(have[0]?.t); f.innerHTML = have.map(x => handCard(x, said)).join('') || '<p class="soft">Nothing fits all of that. Change an answer.</p>'; $('#fit').textContent = !n ? 'No titles left. Check your filters.' : n === 1 ? '1 title fits' : `${n} titles fit`;
 }
 function passOn(id) { // not tonight: another one takes its place, in the same role if possible
   const i = fiveNow.list.findIndex(x => x.t.id === id); if (i < 0) return; const { t, role } = fiveNow.list[i], o = passed(); o[t.key] = today36; store.set('affiche.passed', o);
