@@ -119,6 +119,16 @@ let A = await memo('atlas.json', null); if (!A || Date.now() - A.at > 25 * 864e5
   await remember('atlas.json', A);
 } catch (e) { say('::warning::The atlas could not be renewed: ' + e.message); A = await memo('atlas.json', { f: [], s: [] }); }
 say(`Atlas: ${A.f.length} films and ${A.s.length} series.`);
+// 4c. What a title is made of: all its keywords, who wrote, shot and scored it, who is in it, which studio, and forty titles that the same people liked. Only numbers, and only for choosing better.
+const DEEP = await memo('deep.json', {}); try {
+  const now = Date.now(), old = 30 * 864e5, want = [...T, ...L].filter(t => t.tmdb?.id).map(t => ({ title: t.title, k: (t.type === 'film' ? 'f' : 's') + t.tmdb.id, id: t.tmdb.id, film: t.type === 'film' })).filter(w => !DEEP[w.k] || now - DEEP[w.k].at > old + (w.id % 9) * 864e5), fresh = want.filter(w => !DEEP[w.k]);
+  await pool([...fresh, ...want.filter(w => DEEP[w.k]).slice(0, 300)], 8, async w => {
+    const where = (w.film ? '/movie/' : '/tv/') + w.id, d = await ask(where, { append_to_response: `keywords,recommendations,${w.film ? 'credits' : 'aggregate_credits'}` }), more = d.recommendations?.total_pages > 1 ? (await ask(where + '/recommendations', { page: 2 })).results || [] : [];
+    const c = d.credits || d.aggregate_credits || {}, crew = (c.crew || []).filter(x => /^(Director|Screenplay|Writer|Novel|Author|Comic Book|Original Music Composer|Director of Photography|Creator)$/.test(x.job || x.jobs?.[0]?.job || '')).map(x => x.id);
+    DEEP[w.k] = { at: now, l: d.original_language || '', k: (d.keywords?.keywords || d.keywords?.results || []).map(x => x.id), p: [...new Set([...(d.created_by || []).map(x => x.id), ...crew])].slice(0, 9), c: (c.cast || []).slice(0, 8).map(x => x.id), s: (d.production_companies || []).slice(0, 3).map(x => x.id), r: [...(d.recommendations?.results || []), ...more].slice(0, 40).map(x => x.id) };
+  });
+  await remember('deep.json', DEEP); say(`What titles are made of: ${Object.keys(DEEP).length} known, ${fresh.length} of them new.`);
+} catch (e) { say('::warning::The details for choosing could not be renewed: ' + e.message); await remember('deep.json', DEEP); }
 
 // 5. Rotten Tomatoes scores. First Wikidata, which keeps them for most films and is free to reuse; then the ones read by hand for this app; then OMDb if there is a key.
 const film = t => t.imdb_id && /^tt\d+$/.test(t.imdb_id); let open = 0, byHand = 0;
@@ -199,6 +209,9 @@ await fs.writeFile(path.join(dist, 'coming.js'), lines('COMING', C.map(slim), tr
 await fs.writeFile(path.join(dist, 'starters.js'), lines('STARTERS', S));
 await fs.writeFile(path.join(dist, 'library.js'), lines('LIBRARY', L.map(t => { const { note, added, ranks, why, ...o } = slim(t); if (o.img) delete o.img.clean; if (o.cast) o.cast = o.cast.slice(0, 3); return o; }), true));
 await fs.writeFile(path.join(dist, 'atlas.js'), `const ATLAS = ${JSON.stringify({ f: A.f.map(x => `${x[1]}~${x[2]}~${x[0].toString(36)}`).join(' '), s: A.s.map(x => `${x[1]}~${x[2]}~${x[0].toString(36)}`).join(' ') })};\n`);
+{ const all = [...T, ...L].filter(t => t.tmdb?.id).map(t => (t.type === 'film' ? 'f' : 's') + t.tmdb.id).filter(k => DEEP[k]), DROP = new Set([179431, 179430, 187056, 9672, 818]), rank = f => { const n = new Map(); all.forEach(k => f(DEEP[k]).forEach(x => n.set(x, (n.get(x) || 0) + 1))); return new Map([...n].filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).map(([x], i) => [x, i.toString(36)])); }; // what only one title has says nothing about another
+  const K = rank(d => d.k.filter(x => !DROP.has(x))), P = rank(d => [...d.p.map(x => 'p' + x), ...d.c.map(x => 'c' + x), ...d.s.map(x => 's' + x)]), has = new Set(all), R = rank(d => d.r), code = (m, l) => l.map(x => m.get(x)).filter(x => x != null).join('.');
+  await fs.writeFile(path.join(dist, 'deep.js'), `const DEEP = ${JSON.stringify(Object.fromEntries(all.map(k => { const d = DEEP[k], f = k[0]; return [k, [d.l, code(K, d.k), code(P, d.p.map(x => 'p' + x)), code(P, d.c.map(x => 'c' + x)), code(P, d.s.map(x => 's' + x)), d.r.filter(x => R.has(x) || has.has(f + x)).map(x => x.toString(36)).join('.')].join('|')]; })))};\n`); }
 for (const l of ['fr', 'es', 'de']) await fs.writeFile(path.join(dist, 'lang', `${l}.library.js`), `Object.assign(window.STORIES ||= {}, ${JSON.stringify(Object.fromEntries(L.filter(t => t.local?.[l]).map(t => [(t.type === 'film' ? 'f' : 's') + t.tmdb.id, t.local[l]]))).replace(/</g, '\\u003c')});\n`);
 // Titles and stories in the other languages, one file each, only fetched by someone who chose that language.
 for (const l of ['fr', 'es', 'de']) {
@@ -209,6 +222,6 @@ for (const l of ['fr', 'es', 'de']) {
 await remember('ids.json', JSON.parse(kept.get(IDS) || '{}'));
 for (const [f, a] of [['index.html', '<script src="live.js"></script>\n'], ['sw.js', '"live.js", ']]) { const p = path.join(dist, f), x = await fs.readFile(p, 'utf8'); await fs.writeFile(p, x.replace(a, '')); } await fs.rm(path.join(dist, 'live.js'), { force: true });
 // The version of the app's own files, so that every device fetches a new version whole and only when something changed.
-const { createHash } = await import('node:crypto'), stamp = createHash('sha256'); for (const f of (await fs.readdir(dist, { recursive: true })).sort()) if (/\.(html|css|js|woff2|webp|svg)$/.test(f) && !/^(data|coming|starters|library|atlas|sw)\.js$|\.(stories|library)\.js$/.test(f)) stamp.update(f).update(await fs.readFile(path.join(dist, f)));
+const { createHash } = await import('node:crypto'), stamp = createHash('sha256'); for (const f of (await fs.readdir(dist, { recursive: true })).sort()) if (/\.(html|css|js|woff2|webp|svg)$/.test(f) && !/^(data|coming|starters|library|atlas|deep|sw)\.js$|\.(stories|library)\.js$/.test(f)) stamp.update(f).update(await fs.readFile(path.join(dist, f)));
 const sw = await fs.readFile(path.join(dist, 'sw.js'), 'utf8'); await fs.writeFile(path.join(dist, 'sw.js'), sw.replace(/affiche-shell-[\w]+/, 'affiche-shell-' + stamp.digest('hex').slice(0, 10)));
 say('Website written to dist/.');
