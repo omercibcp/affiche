@@ -915,12 +915,16 @@
       var hit = hits.filter(function (x) { return x.iso_3166_1 === country; })[0] || hits[0];
       return hit ? hit.data[field] : "";
     }
-    var fr = translated("fr", "FR", film ? "title" : "name") ||
+    function named(language, country) { // a title only counts in the country itself: Quebec has its own, and an empty one means that the original title is used
+      var hit = translations.filter(function (x) { return x.iso_639_1 === language && x.iso_3166_1 === country; })[0]; return hit && hit.data && hit.data[film ? "title" : "name"] || "";
+    }
+    p.tongue = d.original_language || null;
+    var fr = named("fr", "FR") ||
       (d.original_language === "fr" ? (film ? d.original_title : d.original_name) : "");
     p.title_fr = fr && fr !== title ? fr : null;
     p.overview = d.overview || translated(lang(), "", "overview") || translated("en", "US", "overview") || "";
     p.local = {}; // the title and the story in the other languages of the page
-    [["fr", "FR"], ["es", "ES"], ["de", "DE"]].forEach(function (l) { var n = translated(l[0], l[1], film ? "title" : "name") || (d.original_language === l[0] ? (film ? d.original_title : d.original_name) : ""), o = translated(l[0], l[1], "overview"); if ((n && n !== title) || o) p.local[l[0]] = [n && n !== title ? n : 0, shorten(o, 48) || 0]; });
+    [["fr", "FR"], ["es", "ES"], ["de", "DE"]].forEach(function (l) { var n = named(l[0], l[1]) || (d.original_language === l[0] ? (film ? d.original_title : d.original_name) : ""), o = translated(l[0], l[1], "overview"); if ((n && n !== title) || o) p.local[l[0]] = [n && n !== title ? n : 0, shorten(o, 48) || 0]; });
     p.score = Math.round((d.vote_average || 0) * 10) / 10;
     p.votes = d.vote_count || 0;
 
@@ -983,7 +987,7 @@
     var id = t.tmdb.id, l = linksFor(t.type, id), links = t.links = t.links || {};
     if (p.local) t.local = p.local;
     ["runtime", "minutes", "season", "title_fr", "year"].forEach(function (k) { if (p[k] != null && (t.live || t[k] == null)) t[k] = p[k]; });
-    ["trailer", "providers", "certification", "director", "directors", "creators", "cast", "overview", "imdb_id", "seasons", "next_episode", "kids", "rel", "tags"].forEach(function (k) {
+    ["trailer", "providers", "certification", "director", "directors", "creators", "cast", "overview", "imdb_id", "seasons", "next_episode", "kids", "rel", "tags", "tongue"].forEach(function (k) {
       if (p[k] !== undefined) t[k] = p[k];
     });
     if (p.trailerKey || !t.trailerKey) t.trailerKey = p.trailerKey;
