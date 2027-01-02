@@ -641,3 +641,20 @@ dialog{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
 .langs{border:0;padding:0;margin:4px 0 22px;min-width:0}.langs legend{font-weight:600;margin-bottom:10px}.langs .opts{justify-content:center}
 
 @media(max-width:700px){.grid .chips{max-width:calc(100% - 40px)}.grid .chips span:first-child{flex:none}html:not([lang=en]) .dec .go{padding:0 18px;font-size:17px}html:not([lang=en]) .dec .end .btn{white-space:nowrap;padding:0 14px;font-size:15px}html:not([lang=en]) .dec #fit{font-size:13px}}
+
+/* ---- Tonight: five picks ---- */
+.night{padding:6px var(--gut) 40px}.night>.lead{padding:0;max-width:none;display:grid;grid-template-columns:1fr auto;align-items:end;gap:6px 24px;margin-bottom:clamp(14px,2.4vh,26px)}.night>.lead h2{font-size:clamp(40px,5vw,84px);line-height:.94;letter-spacing:-.045em}.night>.lead p{grid-column:1;font-size:clamp(17px,1.25vw,21px);color:#cfcfcf}.night>.lead .acts{grid-column:2;grid-row:1/3;display:flex;gap:10px;margin:0;flex-wrap:wrap;justify-content:flex-end}
+.hand5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(12px,1.5vw,26px);max-width:calc((100vh - 400px)*5*2/3 + 110px);min-width:min(100%,900px)}
+.pk{display:flex;flex-direction:column;align-items:flex-start}.pk .art{position:relative;width:100%;aspect-ratio:2/3;border-radius:8px;overflow:hidden;margin-bottom:12px;transition:transform .35s var(--ease)}.pk .hit{border-radius:8px}
+@media(hover:hover){.pk .art:hover{transform:scale(1.02)}.pk .art:hover .enj{opacity:1}}.pk .art:focus-within .enj{opacity:1}
+.pk .role{font-weight:700;font-size:15px;line-height:1.3;color:var(--on)}.pk h3{font-size:clamp(18px,1.5vw,25px);line-height:1.12;letter-spacing:-.02em;margin:3px 0 5px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.pk .why{font-size:15px;line-height:1.35;color:#d6d6d6;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.pk .meta{font-size:15px;color:#a9a9a9;margin-top:3px}
+.pk .pass{margin-top:auto;min-height:44px;font-weight:600;font-size:15px;color:#bdbdbd;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#555}.pk .pass:hover{color:#fff}
+.night .dec{display:block;min-height:0;padding:0;margin:clamp(26px,5vh,54px) 0 0;max-width:1100px}.night .dec h3{font-size:clamp(24px,2vw,34px);letter-spacing:-.03em;margin-bottom:16px}.night .dec .end{margin:22px 0 0;padding:0;background:none;position:static}
+.hand5.none{display:block}
+@media(max-width:900px){.night{padding-bottom:28px}.night>.lead{display:block}.night>.lead p{font-size:16px;margin-top:4px}.night>.lead .acts{justify-content:flex-start;margin-top:12px}.night>.lead .btn{min-height:42px;padding:0 16px;font-size:15px}
+  .hand5{display:flex;max-width:none;min-width:0;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 calc(-1*var(--gut));padding:0 var(--gut) 4px;scroll-padding:0 var(--gut);gap:14px;scrollbar-width:none}.hand5::-webkit-scrollbar{display:none}.pk{flex:0 0 min(62vw,250px);scroll-snap-align:start}.pk .enj{opacity:1}}
+.tv .pk .enj,.lite .pk .enj{opacity:1}
+/* ---- lists from elsewhere ---- */
+.steps.three .acts{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 0;justify-content:flex-start}.steps.three li{display:grid;grid-template-columns:34px 1fr;gap:4px 12px;align-items:start;text-align:left}.steps.three li>.acts{grid-column:2}.steps.three li>b{width:30px;height:30px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:16px}
+.file{position:relative;overflow:hidden;cursor:pointer}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.file:focus-within{outline:3px solid #fff;outline-offset:3px}.file.busy{opacity:.5;pointer-events:none}
+.got{display:grid;gap:18px;margin:10px auto 6px;max-width:520px;text-align:left}.got li{display:grid;grid-template-columns:minmax(84px,auto) 1fr;gap:18px;align-items:center}.got b{font-size:clamp(40px,6vw,64px);line-height:1;letter-spacing:-.04em;text-align:right}.got span{font-size:20px;font-weight:600;line-height:1.25}.got small{display:block;font-size:15px;font-weight:400;color:#bdbdbd;margin-top:3px}
