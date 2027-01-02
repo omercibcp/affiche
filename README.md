@@ -27,6 +27,8 @@ Optional: a free OMDb key (https://www.omdbapi.com/apikey.aspx), saved the same 
 - The key stays on GitHub. It is never in the website.
 - Profiles stay in each browser, or follow you to every device: a second repository, `affiche-data`, keeps them encrypted. Its GitHub token is made by the owner at `#setup` on the site and stored encrypted too. One code of 12 letters and numbers opens it, once per device. A copy of this project needs its own repository names at the top of `app/sync.js`.
 - "Copy to another device" makes a one-time copy with a link or a QR code. The list travels inside the link itself and is never sent to a server.
+- The robot also keeps a library of about 2,000 excellent films and series from any year (`library.js`). Suggestions come from there and from the wall; `app/picks.js` chooses them.
+- Lists from Trakt, Letterboxd or IMDb can be brought in as a file. It is read on the device.
 - Each profile has its own language: English, French, Spanish or German. The words are in `app/lang/`; titles and stories in that language come from TMDB with each update.
 - The PIN of a profile keeps people on the same device out of it. The code is what protects the saved data.
 - Crunchyroll, MUBI, TF1+ and M6+ show up once you tick them in Filters.
